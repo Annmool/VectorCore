@@ -12,7 +12,7 @@ from threading import RLock
 from typing import List, Dict, Any, Optional, Literal
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, model_validator
 import numpy as np
@@ -38,6 +38,7 @@ from vectordb.evaluation.benchmark import VectorIndexBenchmark
 from vectordb.visualization.projector import EmbeddingProjector
 from app.workspace import WorkspaceError
 from app.workspace_api import get_workspace, router as workspace_router, workspace_error
+from app.workspace_directory import get_workspace_directory, workspaces_only
 
 
 app = FastAPI(
@@ -77,6 +78,11 @@ async def rag_error_response(request: Request, call_next):
             response = JSONResponse(status_code=500, content={"detail": "The workspace request failed."})
         response.headers["Cache-Control"] = "no-store"
         return response
+    if workspaces_only():
+        if request.url.path == "/":
+            return RedirectResponse("/workspace/")
+        if request.url.path.startswith("/api/"):
+            return JSONResponse(status_code=404, content={"detail": "Route unavailable."})
     if request.url.path != "/api/rag/ask":
         return await call_next(request)
     try:
@@ -250,6 +256,10 @@ def seed_knowledge_base(force: bool = False):
 @app.on_event("startup")
 def startup_event():
     try:
+        get_workspace().resume()
+        get_workspace_directory().resume()
+        if workspaces_only():
+            return
         restored = Collection.load("ai_research_kb", storage_engine=state.storage)
         if restored is not None:
             state.collection = restored
@@ -257,7 +267,6 @@ def startup_event():
             rebuild_bm25_index()
         else:
             seed_knowledge_base(force=False)
-        get_workspace().resume()
         print(f"[VectorDB] Startup complete. Indexed {len(state.collection)} chunks.")
     except Exception as e:
         print(f"[VectorDB] Startup failed: {e}")

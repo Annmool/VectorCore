@@ -193,6 +193,25 @@ Set `VECTORCORE_WORKSPACE_NAME` to display the company name after sign-in. Emplo
 
 Run the workspace lifecycle and fictional-corpus tests with `python -m pytest -q tests/test_workspace.py`.
 
+### Host self-service company workspaces
+
+Enable public signup on your deployment, then open `/workspace/` and select **Create a company workspace**. Each company starts with an empty library, its own database, and a unique sign-in URL such as `/workspace/?workspace=acme`.
+
+```powershell
+$env:VECTORCORE_PUBLIC_SIGNUP = "1"
+python run_server.py
+```
+
+Save the administrator key shown after creation. In **Team access**, choose a group and generate an invitation link for a teammate. Share the link privately. It expires in 48 hours and can be accepted once. The teammate gets a separate access key and uses the company URL for future sign-ins. Administrators can revoke employees from **Team access**.
+
+For a public host, put the app behind an HTTPS reverse proxy, limit signup and upload traffic at the proxy, run one application worker, and persist and back up `data/companies` (or `VECTORCORE_COMPANIES_DIR`). Include the registry and company databases in consistent backups. Public signup defaults to off and switches the app into workspace-only mode when enabled. To keep workspace-only mode after closing signup, set `VECTORCORE_WORKSPACES_ONLY=1`. The default capacity is 10 company workspaces per host, configurable with `VECTORCORE_MAX_WORKSPACES`. Each self-service workspace supports up to 100 active members and outstanding invitations combined, and up to 100 uploaded versions or 100 MB of originals, including history.
+
+On the deployment host, an operator can rotate a lost administrator key using the workspace's URL name:
+
+```powershell
+python -m app.workspace_admin --workspace acme issue-key alex --admin
+```
+
 ### 3. Run Automated Tests
 ```bash
 python -m pytest -v

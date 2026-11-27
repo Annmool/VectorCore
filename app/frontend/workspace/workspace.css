@@ -15,6 +15,9 @@
 .company-workspace form { display: grid; gap: .6rem; }
 .workspace-panel form { margin: 1rem 0; }
 .company-workspace #sign-in { max-width: 560px; }
+.workspace-onboarding { max-width: 560px; margin-top: 1rem; }
+.company-workspace #new-key-panel { display: grid; gap: .65rem; }
+.company-workspace #join-panel button { margin-top: .75rem; }
 .company-workspace input, .company-workspace textarea, .company-workspace select {
   background: var(--bg-input); border: 1px solid var(--border-default); border-radius: 8px;
   color: var(--text-primary); padding: .65rem .8rem; font: inherit; min-width: 0;

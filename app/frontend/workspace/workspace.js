@@ -4,6 +4,10 @@ const publish = byId("publish");
 const evidence = byId("evidence");
 const answerFeedback = byId("answer-feedback");
 const groupNames = { everyone: "Everyone", it: "IT", hr: "HR" };
+let workspaceSlug = new URLSearchParams(location.search).get("workspace");
+let invitation = new URLSearchParams(location.hash.slice(1)).get("invite");
+let signupEnabled = false;
+let pendingKey = "";
 let key = "";
 let user;
 let session = 0;
@@ -35,7 +39,8 @@ function button(label, action) {
 async function api(path, options = {}, credential = key, download = false) {
   const currentSession = session;
   const headers = new Headers(options.headers);
-  headers.set("Authorization", `Bearer ${credential}`);
+  if (credential) headers.set("Authorization", `Bearer ${credential}`);
+  if (workspaceSlug) headers.set("X-VectorCore-Workspace", workspaceSlug);
   const response = await fetch(`/api/workspace${path}`, {
     ...options, headers, signal: AbortSignal.timeout(45000),
   });
@@ -46,7 +51,7 @@ async function api(path, options = {}, credential = key, download = false) {
     data = await response.json().catch(() => null);
   }
   if (session !== currentSession) throw new DOMException("Session changed", "AbortError");
-  if (response.status === 401 && key === credential) {
+  if (response.status === 401 && key && key === credential) {
     signOut("Your access key is no longer active. Sign in again.");
     throw new DOMException("Session ended", "AbortError");
   }
@@ -72,6 +77,12 @@ function signOut(message = "") {
   evidence.replaceChildren();
   answerFeedback.replaceChildren();
   byId("feedback-list").replaceChildren();
+  byId("members-list").replaceChildren();
+  byId("invite-member").reset();
+  byId("invitation-url").value = "";
+  byId("invitation-url").hidden = true;
+  byId("invitation-label").hidden = true;
+  byId("invite-status").textContent = "";
   byId("feedback-status").textContent = "";
   byId("ask").reset();
   byId("answer-status").textContent = "Answers include excerpts you can verify in the source.";
@@ -81,10 +92,36 @@ function signOut(message = "") {
   byId("workspace-content").hidden = true;
   byId("sign-out").hidden = true;
   byId("sign-in").hidden = false;
+  byId("create-panel").hidden = !signupEnabled || Boolean(workspaceSlug);
   byId("workspace-name").textContent = "Company knowledge";
   byId("session-label").textContent = "Sign in to search company documents and check the source of each answer.";
   byId("sign-in-status").textContent = message;
   byId("access-key").focus();
+}
+
+async function signIn(credential) {
+  user = await api("/me", {}, credential);
+  key = credential;
+  pendingKey = "";
+  byId("access-key").value = "";
+  byId("new-access-key").value = "";
+  byId("new-key-panel").hidden = true;
+  byId("create-panel").hidden = true;
+  byId("join-panel").hidden = true;
+  byId("sign-in").hidden = true;
+  byId("sign-out").hidden = false;
+  byId("workspace-content").hidden = false;
+  publish.hidden = !user.admin;
+  byId("feedback-panel").hidden = !user.admin;
+  byId("members-panel").hidden = !user.admin || !workspaceSlug;
+  byId("workspace-name").textContent = user.workspace_name;
+  byId("session-label").textContent = `Signed in as ${user.username} · ${user.admin ? "Administrator" : groupNames[user.group]}`;
+  byId("question").focus();
+  await refreshLibrary();
+  if (user?.admin) {
+    await refreshFeedback();
+    if (workspaceSlug) await refreshMembers();
+  }
 }
 
 byId("sign-out").addEventListener("click", () => signOut());
@@ -94,25 +131,91 @@ byId("sign-in").addEventListener("submit", async (event) => {
   const credential = byId("access-key").value.trim();
   submit.disabled = true;
   try {
-    user = await api("/me", {}, credential);
-    key = credential;
-    byId("access-key").value = "";
-    byId("sign-in").hidden = true;
-    byId("sign-out").hidden = false;
-    byId("workspace-content").hidden = false;
-    publish.hidden = !user.admin;
-    byId("feedback-panel").hidden = !user.admin;
-    byId("workspace-name").textContent = user.workspace_name;
-    byId("session-label").textContent = `Signed in as ${user.username} · ${user.admin ? "Administrator" : groupNames[user.group]}`;
-    byId("question").focus();
-    await refreshLibrary();
-    if (user?.admin) await refreshFeedback();
+    await signIn(credential);
   } catch (error) {
     showError("sign-in-status", error);
   } finally {
     submit.disabled = false;
   }
 });
+
+function workspaceUrl() {
+  const url = new URL("/workspace/", location.origin);
+  if (workspaceSlug) url.searchParams.set("workspace", workspaceSlug);
+  return url;
+}
+
+function showIssuedKey(accessKey) {
+  pendingKey = accessKey;
+  const url = workspaceUrl();
+  history.replaceState(null, "", url);
+  invitation = null;
+  byId("sign-in").hidden = true;
+  byId("join-panel").hidden = true;
+  byId("create-panel").hidden = true;
+  byId("new-access-key").value = pendingKey;
+  byId("workspace-url").value = url.href;
+  byId("new-key-panel").hidden = false;
+  byId("new-access-key").focus();
+  byId("new-access-key").select();
+}
+
+byId("create-workspace").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const submit = event.submitter;
+  submit.disabled = true;
+  try {
+    const result = await api("/provision", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: byId("company-name").value.trim(), slug: byId("company-slug").value.trim().toLowerCase(),
+        owner: byId("owner-name").value.trim(),
+      }),
+    }, "");
+    workspaceSlug = result.slug;
+    showIssuedKey(result.access_key);
+  } catch (error) {
+    showError("create-status", error);
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+byId("accept-invitation").addEventListener("click", async (event) => {
+  const submit = event.currentTarget;
+  submit.disabled = true;
+  try {
+    const result = await api("/join", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ invitation }),
+    }, "");
+    showIssuedKey(result.access_key);
+  } catch (error) {
+    showError("join-status", error);
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+byId("continue-to-workspace").addEventListener("click", async (event) => {
+  const submit = event.currentTarget;
+  submit.disabled = true;
+  try {
+    await signIn(pendingKey);
+  } catch (error) {
+    byId("sign-in").hidden = false;
+    showError("sign-in-status", error);
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+if (workspaceSlug && invitation) byId("join-panel").hidden = false;
+api("/onboarding", {}, "").then((options) => {
+  signupEnabled = options.signup_enabled;
+  byId("research-link").hidden = options.workspaces_only;
+  byId("create-panel").hidden = !signupEnabled || Boolean(workspaceSlug) || Boolean(user);
+}).catch((error) => showError("sign-in-status", error));
 
 async function refreshLibrary() {
   clearTimeout(poll);
@@ -341,3 +444,50 @@ async function refreshFeedback() {
   }
 }
 byId("refresh-feedback").addEventListener("click", refreshFeedback);
+
+byId("invite-member").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const submit = event.submitter;
+  submit.disabled = true;
+  try {
+    const result = await api("/invitations", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: byId("member-name").value.trim(), group: byId("member-group").value }),
+    });
+    const url = workspaceUrl();
+    url.hash = new URLSearchParams({ invite: result.invitation });
+    byId("invitation-url").value = url.href;
+    byId("invitation-url").hidden = false;
+    byId("invitation-label").hidden = false;
+    byId("invitation-url").focus();
+    byId("invitation-url").select();
+    byId("invite-status").textContent = "Copy the link for your teammate.";
+  } catch (error) {
+    showError("invite-status", error);
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+async function refreshMembers() {
+  try {
+    const members = await api("/members");
+    byId("members-list").replaceChildren(...members.map((member) => {
+      const row = element("li", "");
+      row.append(element("strong", member.username), element("p",
+        member.admin ? "Administrator" : groupNames[member.group_name]));
+      if (!member.admin) row.append(button("Revoke access", async () => {
+        if (!confirm(`Revoke workspace access for ${member.username}?`)) return;
+        try {
+          await api(`/members/${encodeURIComponent(member.username)}`, { method: "DELETE" });
+          await refreshMembers();
+        } catch (error) {
+          showError("invite-status", error);
+        }
+      }));
+      return row;
+    }));
+  } catch (error) {
+    showError("invite-status", error);
+  }
+}

@@ -7,13 +7,13 @@
   <title>Company Workspace · VectorCore</title>
   <link rel="icon" href="/favicon.svg">
   <link rel="stylesheet" href="/css/styles.css">
-  <link rel="stylesheet" href="/workspace/workspace.css">
-  <script src="/workspace/workspace.js" defer></script>
+  <link rel="stylesheet" href="/workspace/workspace.css?v=2">
+  <script src="/workspace/workspace.js?v=2" defer></script>
 </head>
 <body class="company-workspace">
   <header class="workspace-header">
     <a href="/" class="workspace-brand">VectorCore</a>
-    <a href="/">Research console</a>
+    <a id="research-link" href="/">Research console</a>
     <button id="sign-out" type="button" hidden>Sign out</button>
   </header>
   <main class="workspace-main">
@@ -29,6 +29,35 @@
       </div>
       <p id="sign-in-status" role="status"></p>
     </form>
+    <section id="create-panel" class="workspace-panel workspace-onboarding" hidden>
+      <h2>Create a company workspace</h2>
+      <form id="create-workspace">
+        <label for="company-name">Company name</label>
+        <input id="company-name" maxlength="100" required placeholder="Acme Knowledge">
+        <label for="company-slug">URL name</label>
+        <input id="company-slug" minlength="3" maxlength="40"
+               pattern="[a-z0-9](?:[a-z0-9\-]{1,38}[a-z0-9])" required placeholder="acme">
+        <label for="owner-name">Your username</label>
+        <input id="owner-name" maxlength="80" required placeholder="alex">
+        <button class="workspace-primary">Create workspace</button>
+        <p id="create-status" role="status"></p>
+      </form>
+    </section>
+    <section id="join-panel" class="workspace-panel workspace-onboarding" hidden>
+      <h2>Join this workspace</h2>
+      <p>Accept your invitation to receive a personal access key.</p>
+      <button id="accept-invitation" type="button" class="workspace-primary">Accept invitation</button>
+      <p id="join-status" role="status"></p>
+    </section>
+    <section id="new-key-panel" class="workspace-panel workspace-onboarding" hidden>
+      <h2>Save your access key</h2>
+      <p>Keep this key private. You’ll use it to sign in again.</p>
+      <label for="new-access-key">Your access key</label>
+      <input id="new-access-key" type="text" readonly>
+      <label for="workspace-url">Your workspace URL</label>
+      <input id="workspace-url" type="text" readonly>
+      <button id="continue-to-workspace" type="button" class="workspace-primary">Continue to workspace</button>
+    </section>
 
     <div id="workspace-content" class="workspace-grid" hidden>
       <section class="workspace-panel" aria-labelledby="questions-title">
@@ -75,6 +104,22 @@
         </div>
         <p id="feedback-status" role="status"></p>
         <ul id="feedback-list"></ul>
+      </section>
+      <section id="members-panel" class="workspace-panel" aria-labelledby="members-title" hidden>
+        <h2 id="members-title">Team access</h2>
+        <form id="invite-member">
+          <label for="member-name">Teammate username or email</label>
+          <input id="member-name" maxlength="80" required>
+          <label for="member-group">Group</label>
+          <select id="member-group">
+            <option value="everyone">Everyone</option><option value="it">IT</option><option value="hr">HR</option>
+          </select>
+          <button class="workspace-primary">Create invitation link</button>
+          <label for="invitation-url" id="invitation-label" hidden>Share this single-use link privately. It expires in 48 hours.</label>
+          <input id="invitation-url" type="text" readonly hidden>
+          <p id="invite-status" role="status"></p>
+        </form>
+        <ul id="members-list"></ul>
       </section>
     </div>
   </main>

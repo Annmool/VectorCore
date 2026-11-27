@@ -12,6 +12,7 @@ import secrets
 import sqlite3
 import tempfile
 import threading
+import time
 import uuid
 
 import numpy as np
@@ -40,6 +41,10 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts (
     username TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE,
     group_name TEXT NOT NULL, admin INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS invitations (
+    token_hash TEXT PRIMARY KEY, username TEXT NOT NULL UNIQUE,
+    group_name TEXT NOT NULL, expires_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS documents (
     id TEXT PRIMARY KEY, title TEXT NOT NULL, visibility TEXT NOT NULL,
@@ -92,19 +97,26 @@ def token_hash(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def validate_member(username, group):
+    if group not in GROUPS or not re.fullmatch(r"[\w.@-]{1,80}", username):
+        raise ValueError("Use a valid username and workspace group.")
+
+
 class Workspace:
-    def __init__(self, directory, *, embedder=None, revision=None):
+    def __init__(self, directory, *, embedder=None, revision=None, model_lock=None,
+                 executor=None, storage_limit=None):
         self.directory = Path(directory)
         self.directory.mkdir(parents=True, exist_ok=True)
         self.database = self.directory / "workspace.sqlite3"
         self.embedder = embedder or Embedder(
             revision=revision or MINILM_REVISION, cache_embeddings=False
         )
-        self.model_lock = threading.Lock()
+        self.model_lock = model_lock or threading.Lock()
         self.index_lock = threading.Lock()
         self.indexes = {}
         self.index_revision = None
-        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="workspace-index")
+        self.executor = executor or ThreadPoolExecutor(max_workers=1, thread_name_prefix="workspace-index")
+        self.storage_limit = storage_limit
         with self.connection() as db:
             db.execute("PRAGMA journal_mode=WAL")
             db.executescript(SCHEMA)
@@ -121,21 +133,79 @@ class Workspace:
             db.close()
 
     def issue_key(self, username, group, admin=False):
-        if group not in GROUPS or not re.fullmatch(r"[\w.@-]{1,80}", username):
-            raise ValueError("Use a valid username and workspace group.")
+        validate_member(username, group)
         key = secrets.token_urlsafe(32)
         with self.connection() as db:
+            db.execute("BEGIN IMMEDIATE")
             db.execute(
                 """INSERT INTO accounts VALUES (?, ?, ?, ?) ON CONFLICT(username)
                    DO UPDATE SET token_hash=excluded.token_hash, group_name=excluded.group_name,
                                  admin=excluded.admin""",
                 (username, token_hash(key), group, int(admin)),
             )
+            db.execute("DELETE FROM invitations WHERE username=?", (username,))
         return key
 
     def revoke(self, username):
         with self.connection() as db:
-            return bool(db.execute("DELETE FROM accounts WHERE username=?", (username,)).rowcount)
+            accounts = db.execute("DELETE FROM accounts WHERE username=?", (username,)).rowcount
+            invitations = db.execute("DELETE FROM invitations WHERE username=?", (username,)).rowcount
+            return bool(accounts or invitations)
+
+    def invite(self, account, username, group):
+        validate_member(username, group)
+        key = secrets.token_urlsafe(32)
+        now = int(time.time())
+        with self.connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            self.require_account(db, account)
+            db.execute("DELETE FROM invitations WHERE expires_at<=?", (now,))
+            if db.execute("SELECT 1 FROM accounts WHERE username=?", (username,)).fetchone():
+                raise WorkspaceError(409, "This member already has access.")
+            existing = db.execute("SELECT 1 FROM invitations WHERE username=?", (username,)).fetchone()
+            total = db.execute("SELECT (SELECT COUNT(*) FROM accounts) + (SELECT COUNT(*) FROM invitations)").fetchone()[0]
+            if not existing and total >= 100:
+                raise WorkspaceError(409, "This workspace has reached its member limit.")
+            db.execute(
+                """INSERT INTO invitations VALUES (?,?,?,?) ON CONFLICT(username)
+                   DO UPDATE SET token_hash=excluded.token_hash, group_name=excluded.group_name,
+                                 expires_at=excluded.expires_at""",
+                (token_hash(key), username, group, now + 48 * 3600),
+            )
+        return key
+
+    def join(self, invitation):
+        key = secrets.token_urlsafe(32)
+        with self.connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            digest = token_hash(invitation)
+            invite = db.execute(
+                "SELECT * FROM invitations WHERE token_hash=? AND expires_at>?",
+                (digest, int(time.time())),
+            ).fetchone()
+            if invite is None:
+                raise WorkspaceError(404, "This invitation is unavailable or has expired.")
+            if db.execute("SELECT 1 FROM accounts WHERE username=?", (invite["username"],)).fetchone():
+                raise WorkspaceError(409, "This member already has access.")
+            db.execute("INSERT INTO accounts VALUES (?,?,?,0)",
+                       (invite["username"], token_hash(key), invite["group_name"]))
+            db.execute("DELETE FROM invitations WHERE token_hash=?", (digest,))
+        return key
+
+    def members(self, account):
+        with self.connection() as db:
+            db.execute("BEGIN")
+            self.require_account(db, account)
+            return [dict(row) for row in db.execute(
+                "SELECT username, group_name, admin FROM accounts ORDER BY username"
+            )]
+
+    def remove_member(self, account, username):
+        with self.connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            self.require_account(db, account)
+            if not db.execute("DELETE FROM accounts WHERE username=? AND admin=0", (username,)).rowcount:
+                raise WorkspaceError(404, "Member unavailable.")
 
     def authenticate(self, key):
         digest = token_hash(key)
@@ -181,6 +251,12 @@ class Workspace:
         with self.connection() as db:
             db.execute("BEGIN IMMEDIATE")
             self.require_account(db, account)
+            if self.storage_limit is not None:
+                used, versions = db.execute(
+                    "SELECT COALESCE(SUM(length(original)),0), COUNT(*) FROM versions"
+                ).fetchone()
+                if used + len(original) > self.storage_limit or versions >= 100:
+                    raise WorkspaceError(409, "This workspace has reached its document storage limit.")
             if document_id is None:
                 document_id = uuid.uuid4().hex
                 db.execute(

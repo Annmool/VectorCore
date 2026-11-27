@@ -3,8 +3,9 @@
 import argparse
 from datetime import date
 
-from app.workspace import GROUPS
+from app.workspace import GROUPS, WorkspaceError
 from app.workspace_api import get_workspace
+from app.workspace_directory import get_workspace_directory
 from vectordb.evaluation.workspace_demo import DEMO_DOCUMENTS
 
 
@@ -24,6 +25,7 @@ def seed_demo(workspace, account):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--workspace", metavar="SLUG", help="Target a workspace created through the signup page.")
     commands = parser.add_subparsers(dest="command", required=True)
     issue = commands.add_parser("issue-key", help="Create an account or rotate its access key.")
     issue.add_argument("username")
@@ -33,8 +35,8 @@ def main():
     revoke.add_argument("username")
     commands.add_parser("seed-demo", help="Populate a fresh workspace with fictional policies.")
     args = parser.parse_args()
-    workspace = get_workspace()
     try:
+        workspace = get_workspace_directory().resolve(args.workspace)[1] if args.workspace else get_workspace()
         if args.command == "issue-key":
             print(workspace.issue_key(args.username, args.group, args.admin))
         elif args.command == "revoke":
@@ -49,7 +51,7 @@ def main():
                 print(f"Published {seed_demo(workspace, workspace.authenticate(key))} fictional documents.")
             finally:
                 workspace.revoke(username)
-    except ValueError as error:
+    except (ValueError, WorkspaceError) as error:
         parser.error(str(error))
 
 

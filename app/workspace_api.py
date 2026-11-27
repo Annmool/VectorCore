@@ -7,17 +7,20 @@ import os
 from typing import Annotated, Literal
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, Request, UploadFile
 from fastapi.responses import JSONResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from app.workspace import Account, MAX_FILE_BYTES, Workspace, WorkspaceError
+from app.workspace_directory import WorkspaceDirectory, get_workspace_directory, public_signup, workspaces_only
 
 
 router = APIRouter(prefix="/api/workspace", tags=["workspace"])
 bearer = HTTPBearer(auto_error=False)
+DirectoryDependency = Annotated[WorkspaceDirectory, Depends(get_workspace_directory)]
+WorkspaceHeader = Annotated[str | None, Header(alias="X-VectorCore-Workspace", max_length=40)]
 
 
 @lru_cache(maxsize=1)
@@ -35,9 +38,25 @@ async def workspace_error(request: Request, exc: WorkspaceError):
     )
 
 
+def selected_workspace(
+    legacy: Annotated[Workspace, Depends(get_workspace)], directory: DirectoryDependency,
+    slug: WorkspaceHeader = None,
+):
+    if slug is None:
+        return os.environ.get("VECTORCORE_WORKSPACE_NAME", "Company knowledge"), legacy
+    return directory.resolve(slug)
+
+
+def active_workspace(selection: Annotated[tuple, Depends(selected_workspace)]):
+    return selection[1]
+
+
+WorkspaceDependency = Annotated[Workspace, Depends(active_workspace)]
+
+
 def account(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
-    workspace: Annotated[Workspace, Depends(get_workspace)],
+    workspace: WorkspaceDependency,
 ):
     if credentials is None or len(credentials.credentials) > 128:
         raise WorkspaceError(401, "Enter a valid workspace access key.")
@@ -50,18 +69,71 @@ def administrator(user: Annotated[Account, Depends(account)]):
     return user
 
 
-WorkspaceDependency = Annotated[Workspace, Depends(get_workspace)]
 SignedIn = Annotated[Account, Depends(account)]
 Administrator = Annotated[Account, Depends(administrator)]
 
 
+@router.get("/onboarding")
+def onboarding():
+    return {"signup_enabled": public_signup(), "workspaces_only": workspaces_only()}
+
+
+class NewWorkspace(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    slug: str = Field(min_length=3, max_length=40)
+    owner: str = Field(min_length=1, max_length=80)
+
+
+@router.post("/provision", status_code=201)
+def provision(workspace: NewWorkspace, directory: DirectoryDependency):
+    if not public_signup():
+        raise WorkspaceError(403, "Workspace creation is disabled on this host.")
+    key = directory.create(workspace.slug, workspace.name, workspace.owner)
+    return {"slug": workspace.slug, "access_key": key}
+
+
+class InviteMember(BaseModel):
+    username: str = Field(min_length=1, max_length=80, pattern=r"^[\w.@-]+$")
+    group: Literal["everyone", "it", "hr"]
+
+
+class RedeemInvitation(BaseModel):
+    invitation: str = Field(min_length=20, max_length=128)
+
+
+@router.post("/invitations", status_code=201)
+def invite_member(invite: InviteMember, user: Administrator, workspace: WorkspaceDependency,
+                  slug: WorkspaceHeader = None):
+    if slug is None:
+        raise WorkspaceError(404, "Workspace unavailable.")
+    return {"invitation": workspace.invite(user, invite.username, invite.group)}
+
+
+@router.post("/join", status_code=201)
+def join_workspace(invite: RedeemInvitation, workspace: WorkspaceDependency,
+                   slug: WorkspaceHeader = None):
+    if slug is None:
+        raise WorkspaceError(404, "Workspace unavailable.")
+    return {"access_key": workspace.join(invite.invitation)}
+
+
+@router.get("/members")
+def list_members(user: Administrator, workspace: WorkspaceDependency):
+    return workspace.members(user)
+
+
+@router.delete("/members/{username}", status_code=204)
+def remove_member(username: str, user: Administrator, workspace: WorkspaceDependency):
+    workspace.remove_member(user, username)
+
+
 @router.get("/me")
-def me(user: SignedIn):
+def me(user: SignedIn, selection: Annotated[tuple, Depends(selected_workspace)]):
     return {
         "username": user.username,
         "group": user.group,
         "admin": user.admin,
-        "workspace_name": os.environ.get("VECTORCORE_WORKSPACE_NAME", "Company knowledge"),
+        "workspace_name": selection[0],
     }
 
 
