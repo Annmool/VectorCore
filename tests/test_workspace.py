@@ -124,6 +124,7 @@ def test_replacement_publishes_atomically_and_retirement_removes_search_results(
         proceed.set()
     assert wait_until(client, admin, doc, "ready")["current_version"] == 2
     answer = ask(client, employee, query)
+    assert answer["answer"] == "The travel reimbursement limit is 90 dollars. [1]"
     assert "90 dollars" in answer["citations"][0]["excerpt"]
     assert {citation["version"] for citation in answer["citations"]} == {2}
     assert client.get(f"/api/workspace/documents/{doc}/versions/1/file", headers=employee).status_code == 404
@@ -194,6 +195,85 @@ def test_upload_validation_and_pdf_citation_page(company):
     evidence = ask(client, accounts["everyone"], "What is the printer access code?")["citations"][0]
     assert evidence["filename"] == "Printer.pdf"
     assert evidence["page"] == 2
+
+
+def test_resume_identity_question_summarizes_sections_and_respects_visibility(company):
+    _, client, accounts, _ = company
+    resume = (
+        "Jordan Patel\n"
+        "Education\nB.Tech in Computer Science\nNorthbridge University\n"
+        "Experience\nSoftware Engineering Intern at Example Labs\n"
+        "Technical Skills\nPython, SQL, and FastAPI\n"
+        "Projects\nBuilt a catalog search tool for a library.\n"
+    ).encode()
+    doc = upload(client, accounts["admin"], resume, group="hr", filename="Jordan_Patel_Resume.txt").json()["id"]
+    wait_until(client, accounts["admin"], doc, "ready")
+    answer = ask(client, accounts["hr"], "Who is Jordan Patel?")
+    assert "B.Tech in Computer Science" in answer["answer"]
+    assert "Software Engineering Intern" in answer["answer"]
+    assert all(citation["document_id"] == doc for citation in answer["citations"])
+    assert ask(client, accounts["hr"], "who is jordan?")["answer"] == answer["answer"]
+    assert ask(client, accounts["hr"], "Who is Patel?")["answer"] == answer["answer"]
+    skills = ask(client, accounts["hr"], "What are Jordan Patel's skills?")
+    assert "Python, SQL, and FastAPI" in skills["answer"]
+    assert "Northbridge" not in skills["answer"]
+    education = ask(client, accounts["hr"], "Where did Jordan Patel study?")
+    assert "Northbridge University" in education["answer"]
+    assert ask(client, accounts["everyone"], "Who is Jordan Patel?")["abstained"]
+
+
+def test_question_abstains_when_source_only_repeats_the_name(company):
+    _, client, accounts, _ = company
+    doc = upload(client, accounts["admin"], b"Jordan Patel\n", filename="Jordan_Patel_Resume.txt").json()["id"]
+    wait_until(client, accounts["admin"], doc, "ready")
+    answer = ask(client, accounts["everyone"], "Who is Jordan Patel?")
+    assert answer["abstained"] and answer["answer"] is None
+    assert answer["citations"] == []
+    assert ask(client, accounts["everyone"], "Who is Jordan?")["abstained"]
+
+
+def test_partial_name_ambiguity_depends_on_readable_profiles(company):
+    _, client, accounts, _ = company
+    public = upload(client, accounts["admin"], b"Jordan Patel\nEducation\nB.Tech in Computer Science.").json()["id"]
+    private = upload(client, accounts["admin"], b"Jordan Rivera\nEducation\nMaster of Design.",
+                     group="hr", filename="Jordan_Rivera_Resume.txt").json()["id"]
+    for document in (public, private):
+        wait_until(client, accounts["admin"], document, "ready")
+    everyone = ask(client, accounts["everyone"], "Who is Jordan?")
+    assert "Jordan Patel" in everyone["answer"]
+    assert all(citation["document_id"] == public for citation in everyone["citations"])
+    ambiguous = ask(client, accounts["hr"], "Who is Jordan?")
+    assert ambiguous["abstained"] and ambiguous["citations"] == []
+    assert "full name" in ambiguous["message"]
+    precise = ask(client, accounts["hr"], "Who is Jordan Rivera?")
+    assert "Master of Design" in precise["answer"]
+
+
+def test_profile_answer_reads_as_prose_and_rejoins_overlapping_chunks():
+    from app.workspace_answers import answer_profile
+
+    text = (
+        "Jordan Patel\nEducation\nNorthbridge University\n"
+        "Integrated B.Tech and M.Tech in Information Technology | CGPA 8.2/10 May 2027 (Expected)\n"
+        "Experience\nExample Labs | Software Engineering Intern May–Jul 2026\n"
+        "• Built a dashboard to monitor simulated base stations, refreshing signal strength\n"
+        "Skills\nAnalytics | Scenario modeling, KPI monitoring, root-cause analysis\n"
+    )
+    cut = text.index("Scenario") + len("Scenario")
+    passages = [
+        {"id": str(index), "text": passage, "metadata": {"page": 1, "title": "Résumé"}}
+        for index, passage in enumerate((text[:cut], text[cut - 100:]), start=1)
+    ]
+
+    answer, sources = answer_profile("jordan patel", None, passages)
+    education, experience, skills = answer.split("\n\n")
+    assert education.startswith("Jordan Patel’s résumé lists an integrated B.Tech")
+    assert "at Northbridge University, with graduation expected in May 2027." in education
+    assert "Software Engineering Intern role at Example Labs from May to July 2026." in experience
+    assert "Jordan Patel built a dashboard to monitor simulated base stations." in experience
+    assert skills == "Listed skills include Analytics, Scenario modeling, KPI monitoring, and root-cause analysis. [3]"
+    assert "|" not in answer
+    assert "Analytics | Scenario modeling" in sources[2]["excerpt"]
 
 
 def test_fictional_workspace_evaluation(company):

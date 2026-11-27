@@ -17,6 +17,7 @@ import uuid
 
 import numpy as np
 
+from app.workspace_answers import answer_from_passages, answer_profile, profile_identity, profile_request
 from vectordb.core.collection import Collection
 from vectordb.core.storage import StorageEngine
 from vectordb.embeddings.embedder import Embedder
@@ -30,11 +31,6 @@ GROUPS = ("everyone", "it", "hr")
 MINILM_REVISION = "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
 MAX_FILE_BYTES = 10 * 1024 * 1024
 EXTENSIONS = {".pdf", ".md", ".markdown", ".txt"}
-STOP_WORDS = set(
-    "a an and are at be by can could do does for from get how i in is it me my of on or "
-    "our please should tell the their them they this to use was what when where which "
-    "who why will with would you your".split()
-)
 LOG = logging.getLogger(__name__)
 
 SCHEMA = """
@@ -446,7 +442,26 @@ class Workspace:
         revision, retriever = self.visible_index(account.visibility, fingerprint)
         with self.model_lock:
             candidates = retriever.search(query, k=12)
-        evidence = select_evidence(query, candidates)
+        request = profile_request(query)
+        subject, field = request or (None, None)
+        headers = self.profile_headers(account) if subject else ()
+        profile = profile_identity(candidates, subject, headers=headers) if request else {}
+        message = "I couldn't find enough evidence in the documents available to you."
+        if len(profile) > 1:
+            answer, evidence = None, []
+            message = (
+                "More than one profile matches that name. Ask using the person's full name."
+                if subject and len(subject.split()) == 1
+                else "More than one matching document is available. Specify the résumé or person you mean."
+            )
+        elif profile:
+            (document_id, number), display_name = next(iter(profile.items()))
+            passages = self.answer_context(account, document_id, number, candidates)
+            answer, evidence = answer_profile(display_name, field, passages)
+            if answer is None and field is None:
+                answer, evidence = answer_from_passages(query, candidates, subject=subject)
+        else:
+            answer, evidence = answer_from_passages(query, candidates, subject=subject)
         with self.connection() as db:
             db.execute("BEGIN")
             self.require_account(db, account)
@@ -454,10 +469,48 @@ class Workspace:
         if current_revision != revision:
             raise WorkspaceError(409, "The document library changed. Ask again for the current answer.")
         return {
-            "abstained": not evidence,
-            "message": None if evidence else "I couldn't find enough evidence in the documents available to you.",
+            "abstained": answer is None,
+            "answer": answer,
+            "message": None if answer else message,
             "citations": evidence,
         }
+
+    def profile_headers(self, account):
+        with self.connection() as db:
+            db.execute("BEGIN")
+            self.require_account(db, account)
+            rows = db.execute(
+                """SELECT p.document_id, p.version, p.text, v.filename
+                   FROM documents d JOIN versions v ON v.document_id=d.id AND v.number=d.current_version
+                   JOIN passages p ON p.id=d.id || ':' || d.current_version || ':0'
+                   WHERE d.retired=0 AND (d.visibility='everyone' OR d.visibility=? OR ?)""",
+                (account.group, account.admin),
+            ).fetchall()
+        return [{"text": row["text"], "metadata": dict(row)} for row in rows]
+
+    def answer_context(self, account, document_id, version, candidates):
+        ranks = {item["id"]: item for item in candidates}
+        with self.connection() as db:
+            db.execute("BEGIN")
+            self.require_account(db, account)
+            rows = db.execute(
+                """SELECT p.id, p.document_id, p.version, p.text, p.page, d.title,
+                          v.effective_date, v.filename
+                   FROM passages p JOIN documents d ON d.id=p.document_id AND d.current_version=p.version
+                   JOIN versions v ON v.document_id=d.id AND v.number=p.version
+                   WHERE d.id=? AND p.version=? AND d.retired=0
+                     AND (d.visibility='everyone' OR d.visibility=? OR ?)
+                   ORDER BY p.rowid LIMIT 32""",
+                (document_id, version, account.group, account.admin),
+            ).fetchall()
+        return [
+            {
+                "id": row["id"], "text": row["text"], "metadata": dict(row),
+                "dense_rank": ranks.get(row["id"], {}).get("dense_rank"),
+                "bm25_rank": ranks.get(row["id"], {}).get("bm25_rank"),
+            }
+            for row in rows
+        ]
 
     def report_feedback(self, account, question, reason):
         with self.connection() as db:
@@ -483,32 +536,3 @@ class Workspace:
             self.require_account(db, account)
             if not db.execute("UPDATE feedback SET resolved=1 WHERE id=?", (feedback_id,)).rowcount:
                 raise WorkspaceError(404, "Feedback unavailable.")
-
-
-def select_evidence(query, candidates):
-    """Return direct excerpts with query term support and stable source metadata."""
-    terms = set(BM25Index.tokenize(query)) - STOP_WORDS
-    if not terms:
-        return []
-    required = min(len(terms), max(2, (2 * len(terms) + 2) // 3))
-    matches = []
-    for candidate in candidates:
-        for sentence in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9])|\n+", candidate["text"]):
-            sentence = sentence.strip()
-            hits = len(terms.intersection(BM25Index.tokenize(sentence)))
-            if hits >= required:
-                matches.append((hits, candidate, sentence))
-    matches.sort(key=lambda item: item[0], reverse=True)
-    citations = []
-    seen = set()
-    for _, candidate, sentence in matches:
-        if sentence in seen:
-            continue
-        seen.add(sentence)
-        meta = dict(candidate["metadata"])
-        del meta["text"]
-        citations.append({**meta, "excerpt": sentence, "chunk_id": candidate["id"],
-                          "dense_rank": candidate["dense_rank"], "bm25_rank": candidate["bm25_rank"]})
-        if len(citations) == 3:
-            break
-    return citations
