@@ -18,9 +18,13 @@ class Embedder:
         model_name: str = "sentence-transformers/all-MiniLM-L6-v2",
         device: Optional[str] = None,
         batch_size: int = 32,
+        revision: Optional[str] = None,
+        cache_embeddings: bool = True,
     ):
         self.model_name = model_name
         self.batch_size = batch_size
+        self.revision = revision
+        self.cache_embeddings = cache_embeddings
         self._model = None
         self._dim = 384
         self._cache = {}
@@ -49,13 +53,20 @@ class Embedder:
                     pass
                 from sentence_transformers import SentenceTransformer
 
-                self._model = SentenceTransformer(self.model_name, device=self.device)
+                options = {"revision": self.revision} if self.revision else {}
+                self._model = SentenceTransformer(self.model_name, device=self.device, **options)
                 self._dim = self._model.get_sentence_embedding_dimension()
             except Exception as e:
                 print(f"[Embedder] Notice: Could not load {self.model_name} ({e}). Using deterministic embedder.")
                 self._model = "fallback"
                 self._dim = 384
         return self._model
+
+    def fingerprint(self) -> str:
+        model = self._get_model()
+        backend = ("hash-v1" if model == "fallback"
+                   else f"{self.model_name}@{self.revision or 'default'}")
+        return f"{backend}:{self.dim}:l2"
 
     @property
     def dim(self) -> int:
@@ -70,14 +81,12 @@ class Embedder:
         for text in texts:
             # Seed from MD5 hash of text for repeatability
             h = int(hashlib.md5(text.encode("utf-8")).hexdigest()[:8], 16)
-            np.random.seed(h)
-            vec = np.random.randn(self._dim).astype(np.float32)
+            vec = np.random.RandomState(h).randn(self._dim).astype(np.float32)
             # Add simple word hash components so identical words share direction
             words = text.lower().split()
             for w in words:
                 w_seed = int(hashlib.md5(w.encode("utf-8")).hexdigest()[:6], 16)
-                np.random.seed(w_seed)
-                vec += 0.3 * np.random.randn(self._dim).astype(np.float32)
+                vec += 0.3 * np.random.RandomState(w_seed).randn(self._dim).astype(np.float32)
             norm = np.linalg.norm(vec)
             if norm > 0:
                 vec /= norm
@@ -126,7 +135,8 @@ class Embedder:
             for idx_in_uncached, global_idx in enumerate(uncached_indices):
                 vec = computed_embeddings[idx_in_uncached]
                 h = self._hash_text(text_list[global_idx])
-                self._cache[h] = vec
+                if self.cache_embeddings:
+                    self._cache[h] = vec
                 cached_results[global_idx] = vec
 
         # Assemble final matrix

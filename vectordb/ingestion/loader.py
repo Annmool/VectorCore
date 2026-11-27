@@ -43,7 +43,7 @@ class DocumentLoader:
     """
 
     @classmethod
-    def load_pdf(cls, file_path: str) -> List[Document]:
+    def load_pdf(cls, file_path: str, *, max_pages=None, max_chars=None) -> List[Document]:
         """Extract text page by page from PDF file."""
         if not os.path.exists(file_path):
             raise FileNotFoundError(f"PDF file not found: {file_path}")
@@ -52,9 +52,15 @@ class DocumentLoader:
         docs = []
         base_name = os.path.basename(file_path)
         total_pages = len(reader.pages)
+        if max_pages is not None and total_pages > max_pages:
+            raise ValueError(f"PDF exceeds the {max_pages}-page limit.")
 
+        extracted_chars = 0
         for page_idx, page in enumerate(reader.pages):
             text = page.extract_text() or ""
+            extracted_chars += len(text)
+            if max_chars is not None and extracted_chars > max_chars:
+                raise ValueError("PDF exceeds the extracted text limit.")
             if text.strip():
                 docs.append(
                     Document(

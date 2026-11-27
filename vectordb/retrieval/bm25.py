@@ -22,6 +22,7 @@ class BM25Index:
         self.b = b
         self.corpus_size: int = 0
         self.avgdl: float = 0.0
+        self.total_terms = 0
         self.doc_lengths: List[int] = []
         self.doc_ids: List[str] = []
         self.doc_metas: List[Dict[str, Any]] = []
@@ -70,7 +71,8 @@ class BM25Index:
             self.doc_freqs[term] += 1
 
         self.corpus_size += 1
-        self.avgdl = sum(self.doc_lengths) / max(self.corpus_size, 1)
+        self.total_terms += doc_len
+        self.avgdl = self.total_terms / self.corpus_size
         self.idf_cache.clear()  # Invalidate cached IDFs
         return doc_idx
 

@@ -58,6 +58,7 @@ document.addEventListener("DOMContentLoaded", () => {
   navItems.forEach((btn) => {
     btn.addEventListener("click", () => {
       const targetTab = btn.getAttribute("data-tab");
+      if (!targetTab) return;
       navItems.forEach((n) => n.classList.remove("active"));
       tabPanes.forEach((p) => p.classList.remove("active"));
 

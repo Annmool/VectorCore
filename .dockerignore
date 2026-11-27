@@ -7,3 +7,6 @@ __pycache__
 .gitignore
 .env
 .DS_Store
+data/
+venv/
+.venv/

@@ -1,0 +1,438 @@
+"""Single-company catalog, ingestion, and permission-scoped retrieval."""
+
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import date
+import hashlib
+import logging
+from pathlib import Path
+import re
+import secrets
+import sqlite3
+import tempfile
+import threading
+import uuid
+
+import numpy as np
+
+from vectordb.core.collection import Collection
+from vectordb.core.storage import StorageEngine
+from vectordb.embeddings.embedder import Embedder
+from vectordb.ingestion.chunker import FixedSizeChunker
+from vectordb.ingestion.loader import DocumentLoader
+from vectordb.retrieval.bm25 import BM25Index
+from vectordb.retrieval.hybrid import HybridRetriever
+
+
+GROUPS = ("everyone", "it", "hr")
+MINILM_REVISION = "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
+MAX_FILE_BYTES = 10 * 1024 * 1024
+EXTENSIONS = {".pdf", ".md", ".markdown", ".txt"}
+STOP_WORDS = set(
+    "a an and are at be by can could do does for from get how i in is it me my of on or "
+    "our please should tell the their them they this to use was what when where which "
+    "who why will with would you your".split()
+)
+LOG = logging.getLogger(__name__)
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS accounts (
+    username TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE,
+    group_name TEXT NOT NULL, admin INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS documents (
+    id TEXT PRIMARY KEY, title TEXT NOT NULL, visibility TEXT NOT NULL,
+    owner TEXT NOT NULL, current_version INTEGER, retired INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS versions (
+    document_id TEXT NOT NULL REFERENCES documents(id), number INTEGER NOT NULL,
+    filename TEXT NOT NULL, original BLOB NOT NULL, effective_date TEXT NOT NULL,
+    status TEXT NOT NULL, error TEXT, PRIMARY KEY (document_id, number)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS one_pending_version ON versions(document_id)
+    WHERE status IN ('queued', 'indexing');
+CREATE TABLE IF NOT EXISTS passages (
+    id TEXT PRIMARY KEY, document_id TEXT NOT NULL, version INTEGER NOT NULL,
+    text TEXT NOT NULL, page INTEGER, vector BLOB NOT NULL,
+    FOREIGN KEY (document_id, version) REFERENCES versions(document_id, number)
+);
+CREATE INDEX IF NOT EXISTS passages_version ON passages(document_id, version);
+CREATE TABLE IF NOT EXISTS feedback (
+    id TEXT PRIMARY KEY, question TEXT NOT NULL, reason TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, resolved INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS workspace_state (
+    singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+    revision INTEGER NOT NULL DEFAULT 0, fingerprint TEXT
+);
+INSERT OR IGNORE INTO workspace_state(singleton) VALUES (1);
+"""
+
+
+class WorkspaceError(Exception):
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+
+
+@dataclass(frozen=True)
+class Account:
+    username: str
+    group: str
+    admin: bool
+    token_hash: str
+
+    @property
+    def visibility(self):
+        return GROUPS if self.admin else tuple(sorted({"everyone", self.group}))
+
+
+def token_hash(token):
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+class Workspace:
+    def __init__(self, directory, *, embedder=None, revision=None):
+        self.directory = Path(directory)
+        self.directory.mkdir(parents=True, exist_ok=True)
+        self.database = self.directory / "workspace.sqlite3"
+        self.embedder = embedder or Embedder(
+            revision=revision or MINILM_REVISION, cache_embeddings=False
+        )
+        self.model_lock = threading.Lock()
+        self.index_lock = threading.Lock()
+        self.indexes = {}
+        self.index_revision = None
+        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="workspace-index")
+        with self.connection() as db:
+            db.execute("PRAGMA journal_mode=WAL")
+            db.executescript(SCHEMA)
+
+    @contextmanager
+    def connection(self):
+        db = sqlite3.connect(self.database, timeout=10)
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys=ON")
+        try:
+            with db:
+                yield db
+        finally:
+            db.close()
+
+    def issue_key(self, username, group, admin=False):
+        if group not in GROUPS or not re.fullmatch(r"[\w.@-]{1,80}", username):
+            raise ValueError("Use a valid username and workspace group.")
+        key = secrets.token_urlsafe(32)
+        with self.connection() as db:
+            db.execute(
+                """INSERT INTO accounts VALUES (?, ?, ?, ?) ON CONFLICT(username)
+                   DO UPDATE SET token_hash=excluded.token_hash, group_name=excluded.group_name,
+                                 admin=excluded.admin""",
+                (username, token_hash(key), group, int(admin)),
+            )
+        return key
+
+    def revoke(self, username):
+        with self.connection() as db:
+            return bool(db.execute("DELETE FROM accounts WHERE username=?", (username,)).rowcount)
+
+    def authenticate(self, key):
+        digest = token_hash(key)
+        with self.connection() as db:
+            row = db.execute("SELECT * FROM accounts WHERE token_hash=?", (digest,)).fetchone()
+        if row is None:
+            raise WorkspaceError(401, "Enter a valid workspace access key.")
+        return Account(row["username"], row["group_name"], bool(row["admin"]), digest)
+
+    def list_documents(self, account):
+        with self.connection() as db:
+            db.execute("BEGIN")
+            self.require_account(db, account)
+            if account.admin:
+                rows = db.execute(
+                    """SELECT d.*, v.number AS latest_version, v.status, v.error, v.effective_date
+                       FROM documents d JOIN versions v ON v.document_id=d.id
+                       AND v.number=(SELECT MAX(number) FROM versions WHERE document_id=d.id)
+                       ORDER BY d.title, d.id"""
+                ).fetchall()
+            else:
+                rows = db.execute(
+                    """SELECT d.id, d.title, d.visibility, d.current_version, v.effective_date
+                       FROM documents d JOIN versions v ON v.document_id=d.id AND v.number=d.current_version
+                       WHERE d.retired=0 AND (d.visibility='everyone' OR d.visibility=?)
+                       ORDER BY d.title, d.id""",
+                    (account.group,),
+                ).fetchall()
+        return [dict(row) for row in rows]
+
+    def queue(self, account, filename, original, effective_date, *, title=None,
+              visibility="everyone", document_id=None):
+        if not account.admin:
+            raise WorkspaceError(403, "Only document administrators can publish.")
+        if not original or len(original) > MAX_FILE_BYTES:
+            raise WorkspaceError(422, "Choose a nonempty file up to 10 MB.")
+        if Path(filename).suffix.lower() not in EXTENSIONS:
+            raise WorkspaceError(415, "Choose a PDF, Markdown, or text file.")
+        if visibility not in GROUPS:
+            raise WorkspaceError(422, "Choose a workspace group.")
+        if effective_date > date.today():
+            raise WorkspaceError(422, "The effective date must be today or earlier.")
+        with self.connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            self.require_account(db, account)
+            if document_id is None:
+                document_id = uuid.uuid4().hex
+                db.execute(
+                    "INSERT INTO documents(id,title,visibility,owner) VALUES (?,?,?,?)",
+                    (document_id, title.strip() if title and title.strip() else Path(filename).stem,
+                     visibility, account.username),
+                )
+                number = 1
+            else:
+                doc = db.execute("SELECT * FROM documents WHERE id=? AND retired=0", (document_id,)).fetchone()
+                if doc is None:
+                    raise WorkspaceError(404, "Document unavailable.")
+                latest = db.execute(
+                    "SELECT number, status FROM versions WHERE document_id=? ORDER BY number DESC LIMIT 1",
+                    (document_id,),
+                ).fetchone()
+                if latest["status"] in ("queued", "indexing"):
+                    raise WorkspaceError(409, "This document already has a version being indexed.")
+                if doc["current_version"] is not None:
+                    current = db.execute(
+                        "SELECT effective_date FROM versions WHERE document_id=? AND number=?",
+                        (document_id, doc["current_version"]),
+                    ).fetchone()
+                    if effective_date.isoformat() < current["effective_date"]:
+                        raise WorkspaceError(422, "A replacement cannot predate the current version.")
+                number = latest["number"] + 1
+            db.execute(
+                """INSERT INTO versions(document_id,number,filename,original,effective_date,status)
+                   VALUES (?,?,?,?,?,'queued')""",
+                (document_id, number, filename, original, effective_date.isoformat()),
+            )
+        return document_id, number
+
+    def submit(self, document_id, number):
+        return self.executor.submit(self.index_version, document_id, number)
+
+    def resume(self):
+        with self.connection() as db:
+            db.execute("UPDATE versions SET status='queued' WHERE status='indexing'")
+            jobs = db.execute("SELECT document_id, number FROM versions WHERE status='queued'").fetchall()
+        for job in jobs:
+            self.submit(*job)
+
+    def index_version(self, document_id, number):
+        with self.connection() as db:
+            claimed = db.execute(
+                "UPDATE versions SET status='indexing' WHERE document_id=? AND number=? AND status='queued'",
+                (document_id, number),
+            )
+            if not claimed.rowcount:
+                return
+            version = db.execute(
+                "SELECT filename, original FROM versions WHERE document_id=? AND number=?", (document_id, number)
+            ).fetchone()
+        try:
+            passages = self.extract(version["filename"], version["original"])
+            with self.model_lock:
+                fingerprint = self.embedder.fingerprint()
+                vectors = self.embedder.embed_texts([text for text, _ in passages])
+            if (vectors.shape != (len(passages), self.embedder.dim)
+                    or not np.isfinite(vectors).all() or np.any(np.linalg.norm(vectors, axis=1) == 0)):
+                raise ValueError("Embedding returned invalid vectors.")
+            rows = [
+                (f"{document_id}:{number}:{i}", document_id, number, text, page, vector.astype("<f4").tobytes())
+                for i, ((text, page), vector) in enumerate(zip(passages, vectors))
+            ]
+            with self.connection() as db:
+                db.execute("BEGIN IMMEDIATE")
+                self.check_fingerprint(db, fingerprint)
+                db.executemany("INSERT INTO passages VALUES (?,?,?,?,?,?)", rows)
+                db.execute("UPDATE documents SET current_version=? WHERE id=?", (number, document_id))
+                db.execute("UPDATE versions SET status='ready' WHERE document_id=? AND number=?", (document_id, number))
+                db.execute("UPDATE workspace_state SET revision=revision+1, fingerprint=?", (fingerprint,))
+        except Exception as error:
+            LOG.warning("Indexing failed for document %s version %d (%s)", document_id, number, type(error).__name__)
+            message = str(error) if isinstance(error, WorkspaceError) else "This file could not be indexed."
+            with self.connection() as db:
+                db.execute(
+                    "UPDATE versions SET status='failed', error=? WHERE document_id=? AND number=?",
+                    (message, document_id, number),
+                )
+
+    @staticmethod
+    def extract(filename, original):
+        suffix = Path(filename).suffix.lower()
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / ("upload" + suffix)
+            path.write_bytes(original)
+            docs = (DocumentLoader.load_pdf(str(path), max_pages=200, max_chars=1_000_000)
+                    if suffix == ".pdf" else DocumentLoader.load_file(str(path)))
+        if sum(len(doc.content) for doc in docs) > 1_000_000:
+            raise WorkspaceError(422, "Extracted text exceeds the workspace limit.")
+        chunker = FixedSizeChunker(chunk_size=750, chunk_overlap=100)
+        passages = [
+            (chunk.text, doc.metadata.get("page"))
+            for doc in docs for chunk in chunker.split_document(doc) if chunk.text.strip()
+        ]
+        if not passages:
+            raise WorkspaceError(422, "No readable text was found. Scanned PDFs need a text layer.")
+        return passages
+
+    @staticmethod
+    def check_fingerprint(db, fingerprint):
+        stored = db.execute("SELECT fingerprint FROM workspace_state").fetchone()[0]
+        if stored is not None and stored != fingerprint:
+            raise WorkspaceError(503, "The workspace embedding backend changed. Restore the configured model before searching or indexing.")
+
+    @staticmethod
+    def require_account(db, account):
+        authorized = db.execute("SELECT 1 FROM accounts WHERE token_hash=?", (account.token_hash,)).fetchone()
+        if not authorized:
+            raise WorkspaceError(401, "Your workspace access changed. Sign in again.")
+
+    def retire(self, account, document_id):
+        with self.connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            self.require_account(db, account)
+            if db.execute(
+                "SELECT 1 FROM versions WHERE document_id=? AND status IN ('queued','indexing')", (document_id,)
+            ).fetchone():
+                raise WorkspaceError(409, "Wait for indexing to finish before retiring this document.")
+            updated = db.execute("UPDATE documents SET retired=1 WHERE id=? AND retired=0", (document_id,))
+            if not updated.rowcount:
+                raise WorkspaceError(404, "Document unavailable.")
+            db.execute("UPDATE workspace_state SET revision=revision+1")
+
+    def change_visibility(self, account, document_id, visibility):
+        with self.connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            self.require_account(db, account)
+            updated = db.execute(
+                "UPDATE documents SET visibility=? WHERE id=? AND retired=0", (visibility, document_id)
+            )
+            if not updated.rowcount:
+                raise WorkspaceError(404, "Document unavailable.")
+            db.execute("UPDATE workspace_state SET revision=revision+1")
+
+    def source(self, account, document_id, number):
+        with self.connection() as db:
+            db.execute("BEGIN")
+            self.require_account(db, account)
+            row = db.execute(
+                """SELECT v.filename, v.original FROM documents d JOIN versions v ON v.document_id=d.id
+                   WHERE d.id=? AND d.current_version=? AND v.number=d.current_version
+                   AND d.retired=0 AND (d.visibility='everyone' OR d.visibility=? OR ?)""",
+                (document_id, number, account.group, account.admin),
+            ).fetchone()
+        if row is None:
+            raise WorkspaceError(404, "Document unavailable.")
+        return row
+
+    def visible_index(self, visibility, fingerprint):
+        with self.index_lock, self.connection() as db:
+            db.execute("BEGIN")
+            self.check_fingerprint(db, fingerprint)
+            revision = db.execute("SELECT revision FROM workspace_state").fetchone()[0]
+            if revision != self.index_revision:
+                self.indexes.clear()
+                self.index_revision = revision
+            if visibility not in self.indexes:
+                placeholders = ",".join("?" for _ in visibility)
+                rows = db.execute(
+                    f"""SELECT p.*, d.title, v.effective_date, v.filename FROM passages p
+                        JOIN documents d ON d.id=p.document_id AND d.current_version=p.version
+                        JOIN versions v ON v.document_id=d.id AND v.number=p.version
+                        WHERE d.retired=0 AND d.visibility IN ({placeholders}) ORDER BY p.id""",
+                    visibility,
+                ).fetchall()
+                collection = Collection("workspace", self.embedder.dim, "hnsw", hnsw_seed=42,
+                                        storage_engine=StorageEngine(str(self.directory)))
+                bm25 = BM25Index()
+                if rows:
+                    metadata = [
+                        {key: row[key] for key in ("document_id", "version", "title", "effective_date", "filename", "page", "text")}
+                        for row in rows
+                    ]
+                    ids = [row["id"] for row in rows]
+                    vectors = np.stack([np.frombuffer(row["vector"], dtype="<f4") for row in rows])
+                    collection.index.add_batch(ids, vectors, metadata)
+                    bm25.add_documents(ids, [row["text"] for row in rows], metadata)
+                self.indexes[visibility] = HybridRetriever(collection, bm25, self.embedder)
+            return revision, self.indexes[visibility]
+
+    def answer(self, account, query):
+        with self.model_lock:
+            fingerprint = self.embedder.fingerprint()
+        revision, retriever = self.visible_index(account.visibility, fingerprint)
+        with self.model_lock:
+            candidates = retriever.search(query, k=12)
+        evidence = select_evidence(query, candidates)
+        with self.connection() as db:
+            db.execute("BEGIN")
+            self.require_account(db, account)
+            current_revision = db.execute("SELECT revision FROM workspace_state").fetchone()[0]
+        if current_revision != revision:
+            raise WorkspaceError(409, "The document library changed. Ask again for the current answer.")
+        return {
+            "abstained": not evidence,
+            "message": None if evidence else "I couldn't find enough evidence in the documents available to you.",
+            "citations": evidence,
+        }
+
+    def report_feedback(self, account, question, reason):
+        with self.connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            self.require_account(db, account)
+            db.execute(
+                "INSERT INTO feedback(id, question, reason) VALUES (?,?,?)",
+                (uuid.uuid4().hex, question, reason),
+            )
+
+    def pending_feedback(self, account):
+        with self.connection() as db:
+            db.execute("BEGIN")
+            self.require_account(db, account)
+            rows = db.execute(
+                "SELECT id, question, reason, created_at FROM feedback WHERE resolved=0 ORDER BY created_at DESC LIMIT 100"
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def resolve_feedback(self, account, feedback_id):
+        with self.connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            self.require_account(db, account)
+            if not db.execute("UPDATE feedback SET resolved=1 WHERE id=?", (feedback_id,)).rowcount:
+                raise WorkspaceError(404, "Feedback unavailable.")
+
+
+def select_evidence(query, candidates):
+    """Return direct excerpts with query term support and stable source metadata."""
+    terms = set(BM25Index.tokenize(query)) - STOP_WORDS
+    if not terms:
+        return []
+    required = min(len(terms), max(2, (2 * len(terms) + 2) // 3))
+    matches = []
+    for candidate in candidates:
+        for sentence in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9])|\n+", candidate["text"]):
+            sentence = sentence.strip()
+            hits = len(terms.intersection(BM25Index.tokenize(sentence)))
+            if hits >= required:
+                matches.append((hits, candidate, sentence))
+    matches.sort(key=lambda item: item[0], reverse=True)
+    citations = []
+    seen = set()
+    for _, candidate, sentence in matches:
+        if sentence in seen:
+            continue
+        seen.add(sentence)
+        meta = dict(candidate["metadata"])
+        del meta["text"]
+        citations.append({**meta, "excerpt": sentence, "chunk_id": candidate["id"],
+                          "dense_rank": candidate["dense_rank"], "bm25_rank": candidate["bm25_rank"]})
+        if len(citations) == 3:
+            break
+    return citations

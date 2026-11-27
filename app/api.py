@@ -36,6 +36,8 @@ from vectordb.evaluation.metrics import evaluate_retrieval_system
 from vectordb.evaluation.dataset import PAPERS_CORPUS, EVALUATION_QA_PAIRS
 from vectordb.evaluation.benchmark import VectorIndexBenchmark
 from vectordb.visualization.projector import EmbeddingProjector
+from app.workspace import WorkspaceError
+from app.workspace_api import get_workspace, router as workspace_router, workspace_error
 
 
 app = FastAPI(
@@ -43,6 +45,8 @@ app = FastAPI(
     description="Educational vector search and RAG prototype with custom HNSW, IVF, BM25, RRF, and reranking components.",
     version="1.0.0",
 )
+app.include_router(workspace_router)
+app.add_exception_handler(WorkspaceError, workspace_error)
 
 app.add_middleware(
     CORSMiddleware,
@@ -65,6 +69,14 @@ async def invalid_filter_response(request, exc):
 
 @app.middleware("http")
 async def rag_error_response(request: Request, call_next):
+    if request.url.path.startswith("/api/workspace/"):
+        try:
+            response = await call_next(request)
+        except Exception:
+            logging.getLogger(__name__).exception("Workspace request failed")
+            response = JSONResponse(status_code=500, content={"detail": "The workspace request failed."})
+        response.headers["Cache-Control"] = "no-store"
+        return response
     if request.url.path != "/api/rag/ask":
         return await call_next(request)
     try:
@@ -245,6 +257,7 @@ def startup_event():
             rebuild_bm25_index()
         else:
             seed_knowledge_base(force=False)
+        get_workspace().resume()
         print(f"[VectorDB] Startup complete. Indexed {len(state.collection)} chunks.")
     except Exception as e:
         print(f"[VectorDB] Startup failed: {e}")

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Company Workspace · VectorCore</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/workspace/workspace.css">
+  <script src="/workspace/workspace.js" defer></script>
+</head>
+<body class="company-workspace">
+  <header class="workspace-header">
+    <a href="/" class="workspace-brand">VectorCore</a>
+    <a href="/">Research console</a>
+    <button id="sign-out" type="button" hidden>Sign out</button>
+  </header>
+  <main class="workspace-main">
+    <header class="workspace-intro">
+      <h1 id="workspace-name">Company knowledge</h1>
+      <p id="session-label">Sign in to search company documents and check the source of each answer.</p>
+    </header>
+    <form id="sign-in" class="workspace-panel">
+      <label for="access-key">Workspace access key</label>
+      <div class="workspace-controls">
+        <input id="access-key" type="password" required maxlength="128" autocomplete="off">
+        <button class="workspace-primary">Sign in</button>
+      </div>
+      <p id="sign-in-status" role="status"></p>
+    </form>
+
+    <div id="workspace-content" class="workspace-grid" hidden>
+      <section class="workspace-panel" aria-labelledby="questions-title">
+        <h2 id="questions-title">Ask a question</h2>
+        <form id="ask">
+          <label for="question">Question</label>
+          <textarea id="question" rows="3" maxlength="1500" required placeholder="What is the travel reimbursement limit?"></textarea>
+          <button class="workspace-primary">Find an answer</button>
+        </form>
+        <p id="answer-status" role="status">Answers include excerpts you can verify in the source.</p>
+        <div id="evidence"></div>
+        <div id="answer-feedback"></div>
+      </section>
+      <section class="workspace-panel" aria-labelledby="library-title">
+        <div class="workspace-panel-header">
+          <h2 id="library-title">Document library</h2>
+          <button id="refresh-library" type="button">Refresh</button>
+        </div>
+        <form id="publish" hidden>
+          <h3 id="publish-title">Publish a document</h3>
+          <label class="new-document" for="document-title">Title</label>
+          <input class="new-document" id="document-title" name="title" maxlength="160" placeholder="Defaults to the filename">
+          <label class="new-document" for="visibility">Visibility</label>
+          <select class="new-document" id="visibility" name="visibility">
+            <option value="everyone">Everyone</option><option value="it">IT</option><option value="hr">HR</option>
+          </select>
+          <label for="effective-date">Effective date</label>
+          <input id="effective-date" name="effective_date" type="date" required>
+          <label for="document-file">PDF, Markdown, or text · up to 10 MB per file</label>
+          <input id="document-file" name="file" type="file" accept=".pdf,.md,.markdown,.txt" multiple required>
+          <div class="workspace-controls">
+            <button class="workspace-primary" id="publish-button">Queue for indexing</button>
+            <button type="button" id="cancel-replace" hidden>Cancel replacement</button>
+          </div>
+          <p id="publish-status" role="status"></p>
+        </form>
+        <p id="library-status" role="status"></p>
+        <ul id="library"></ul>
+      </section>
+      <section id="feedback-panel" class="workspace-panel" aria-labelledby="feedback-title" hidden>
+        <div class="workspace-panel-header">
+          <h2 id="feedback-title">Reported questions</h2>
+          <button id="refresh-feedback" type="button">Refresh</button>
+        </div>
+        <p id="feedback-status" role="status"></p>
+        <ul id="feedback-list"></ul>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
