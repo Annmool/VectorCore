@@ -166,6 +166,33 @@ The local server and Compose port default to loopback. The API is designed for a
 
 Collection saves publish one validated `snapshot.npz` using an atomic file replacement. The loader can read complete legacy snapshots and rebuilds the index from active rows. Library callers explicitly call `save()` to persist inserts and deletes.
 
+### Company workspace
+
+Open **Company workspace** from the console sidebar, or visit `/workspace/`. The workspace uses its own SQLite database under `data/workspace` and serves one company per deployment. Run the admin commands on the host from the same directory and with the same `VECTORCORE_WORKSPACE_DIR` as the app.
+
+```powershell
+python -m app.workspace_admin issue-key admin --admin
+python -m app.workspace_admin issue-key employee
+python -m app.workspace_admin issue-key it-employee --group it
+python -m app.workspace_admin issue-key hr-employee --group hr
+python -m app.workspace_admin seed-demo
+python run_server.py
+```
+
+`seed-demo` is optional and imports 50 fictional documents into an empty workspace.
+
+**Where to get your access key.** Copy the value printed by `issue-key`, open `/workspace/`, and paste it into **Workspace access key**. The command creates a unique key for your account in that workspace. Store it somewhere private. A key from someone else's demo won't work in your installation.
+
+Reissue a key with the same username to invalidate the old one. Include the intended `--group` and, for administrators, `--admin` when reissuing. Revoke an account with `python -m app.workspace_admin revoke USERNAME`. Use HTTPS for shared access and run one application worker.
+
+Administrators can publish text PDFs, Markdown, and plain text, replace the current version, change visibility, or retire a document. Everyone can read Everyone documents. IT and HR members also see their own group's documents. Administrators can read every group. A replacement remains queued or indexing until its text and vectors are ready, and a failed replacement leaves the previous version current. Retirement removes a document from search and downloads while retaining its history on disk.
+
+Answers are local excerpts with version, effective date, PDF page when available, and a source download. The workspace applies access rules before building dense and sparse indexes and rechecks access for downloads. Questions with insufficient matching terms return an abstention. The workspace supports direct evidence lookup and uses no external answer provider. Image-only PDFs require a text layer. The model revision and backend are recorded on first successful indexing. Preserve the same embedding backend when restarting an existing workspace.
+
+Set `VECTORCORE_WORKSPACE_NAME` to display the company name after sign-in. Employees can explicitly share a missing or outdated question with administrators, who can review and resolve reports in the workspace.
+
+Run the workspace lifecycle and fictional-corpus tests with `python -m pytest -q tests/test_workspace.py`.
+
 ### 3. Run Automated Tests
 ```bash
 python -m pytest -v
