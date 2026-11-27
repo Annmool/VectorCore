@@ -12,7 +12,7 @@ from threading import RLock
 from typing import List, Dict, Any, Optional, Literal
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, model_validator
 import numpy as np
@@ -78,11 +78,10 @@ async def rag_error_response(request: Request, call_next):
             response = JSONResponse(status_code=500, content={"detail": "The workspace request failed."})
         response.headers["Cache-Control"] = "no-store"
         return response
-    if workspaces_only():
-        if request.url.path == "/":
-            return RedirectResponse("/workspace/")
-        if request.url.path.startswith("/api/"):
-            return JSONResponse(status_code=404, content={"detail": "Route unavailable."})
+    if workspaces_only() and (
+        request.url.path.startswith(("/api/", "/research/")) or request.url.path == "/research"
+    ):
+        return JSONResponse(status_code=404, content={"detail": "Route unavailable."})
     if request.url.path != "/api/rag/ask":
         return await call_next(request)
     try:

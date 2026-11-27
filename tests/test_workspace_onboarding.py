@@ -46,7 +46,10 @@ def headers(slug, key=None):
 def test_signup_gate_validation_capacity_and_research_routing(portal, monkeypatch):
     client, directory, _ = portal
     assert client.get("/api/workspace/onboarding").json() == {"signup_enabled": True, "workspaces_only": True}
-    assert client.get("/", follow_redirects=False).headers["location"] == "/workspace/"
+    home = client.get("/", follow_redirects=False)
+    assert home.status_code == 200
+    assert "Company Knowledge" in home.text and "Research Console" in home.text
+    assert client.get("/research/").status_code == 404
     assert client.post("/api/search/bm25", json={"query": "HNSW"}).status_code == 404
     assert create(client, "../bad").status_code == 422
     created = create(client, "acme")
@@ -57,6 +60,10 @@ def test_signup_gate_validation_capacity_and_research_routing(portal, monkeypatc
     assert create(client, "third").status_code == 409
     monkeypatch.setenv("VECTORCORE_PUBLIC_SIGNUP", "0")
     assert create(client, "closed").status_code == 403
+    research = client.get("/research/")
+    assert research.status_code == 200
+    assert 'src="/js/app.js' in research.text
+    assert client.get("/js/app.js").status_code == 200
     reopened = WorkspaceDirectory(directory.root, embedder=directory.embedder)
     try:
         name, company = reopened.resolve("acme")

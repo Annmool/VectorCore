@@ -1,0 +1,96 @@
+.vectorcore-home, .vectorcore-home body {
+  min-height: 100%;
+  height: auto;
+  overflow: auto;
+}
+
+.vectorcore-home [hidden] { display: none !important; }
+.vectorcore-home body {
+  background:
+    radial-gradient(ellipse at 92% 9%, rgba(46, 229, 157, .09), transparent 36rem),
+    radial-gradient(ellipse at 10% 34%, rgba(56, 189, 248, .06), transparent 32rem),
+    var(--bg-app);
+  min-height: 100vh;
+}
+
+.home-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  border-bottom: 1px solid var(--border-default);
+  padding: 1rem clamp(1.1rem, 5vw, 4rem);
+}
+
+.home-header nav { display: flex; flex-wrap: wrap; gap: clamp(.65rem, 3vw, 2rem); }
+.home-header a { color: var(--text-secondary); text-decoration: none; }
+.home-header a:hover { color: var(--text-primary); }
+.home-header .home-brand {
+  display: inline-flex;
+  gap: .65rem;
+  align-items: center;
+  color: var(--text-primary);
+  font: 650 1.6rem/1 var(--font-display);
+}
+
+.home-main {
+  width: min(100% - 2.4rem, 1140px);
+  margin-inline: auto;
+  padding-block: clamp(2.5rem, 7vw, 6rem) 4rem;
+}
+
+.home-main h1 {
+  font: 650 clamp(2.65rem, 6.5vw, 5.6rem)/1.02 var(--font-display);
+  letter-spacing: -.035em;
+}
+
+.home-intro {
+  margin-block: 1.25rem clamp(2rem, 5vw, 3.4rem);
+  max-width: 56ch;
+  color: var(--text-secondary);
+  font-size: clamp(1rem, 2vw, 1.25rem);
+}
+
+.home-products { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.home-product {
+  --card-accent: var(--accent-cyan);
+  border: 1px solid var(--border-default);
+  border-top: 2px solid var(--card-accent);
+  border-radius: 14px;
+  background: linear-gradient(155deg, var(--bg-card-elevated), var(--bg-card) 72%);
+  padding: clamp(1.25rem, 3vw, 2rem);
+  display: flex;
+  flex-direction: column;
+}
+
+.home-company { --card-accent: var(--mint); }
+.home-product h2 { font: 620 clamp(1.7rem, 3.2vw, 2.35rem)/1.15 var(--font-display); }
+.home-product p { margin-top: .65rem; color: var(--text-secondary); }
+.home-product ul {
+  margin-block: 1.3rem 1.65rem;
+  padding-inline-start: 1.15rem;
+  display: grid;
+  gap: .55rem;
+}
+.home-product li::marker { color: var(--card-accent); }
+.home-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem; margin-top: auto; }
+.home-button {
+  display: inline-flex;
+  align-items: center;
+  gap: .7rem;
+  padding: .7rem .95rem;
+  border: 1px solid var(--card-accent);
+  border-radius: 8px;
+  color: var(--card-accent);
+  font-weight: 700;
+  text-decoration: none;
+}
+.home-company .home-button:first-of-type:not([hidden]) { background: var(--mint); color: #071d16; }
+.home-button:hover { filter: brightness(1.19); }
+.vectorcore-home :focus-visible { outline: 2px solid var(--mint); outline-offset: 4px; }
+
+@media (max-width: 680px) {
+  .home-products { grid-template-columns: 1fr; }
+  .home-header { align-items: flex-start; }
+  .home-header nav { justify-content: flex-end; }
+}
