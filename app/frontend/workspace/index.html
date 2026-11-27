@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="workspace-page">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,13 +7,13 @@
   <title>Company Workspace · VectorCore</title>
   <link rel="icon" href="/favicon.svg">
   <link rel="stylesheet" href="/css/styles.css">
-  <link rel="stylesheet" href="/workspace/workspace.css?v=2">
-  <script src="/workspace/workspace.js?v=2" defer></script>
+  <link rel="stylesheet" href="/workspace/workspace.css?v=5">
+  <script src="/workspace/workspace.js?v=5" defer></script>
 </head>
 <body class="company-workspace">
   <header class="workspace-header">
     <a href="/" class="workspace-brand">VectorCore</a>
-    <a id="research-link" href="/">Research console</a>
+    <a id="research-link" href="/research/">Research console</a>
     <button id="sign-out" type="button" hidden>Sign out</button>
   </header>
   <main class="workspace-main">
@@ -22,12 +22,16 @@
       <p id="session-label">Sign in to search company documents and check the source of each answer.</p>
     </header>
     <form id="sign-in" class="workspace-panel">
+      <label id="signin-workspace-label" for="signin-workspace" hidden>Workspace URL name (if assigned)</label>
+      <input id="signin-workspace" maxlength="40" pattern="[a-z0-9](?:[a-z0-9\-]{1,38}[a-z0-9])"
+             placeholder="e.g. acme" hidden>
       <label for="access-key">Workspace access key</label>
       <div class="workspace-controls">
         <input id="access-key" type="password" required maxlength="128" autocomplete="off">
         <button class="workspace-primary">Sign in</button>
       </div>
       <p id="sign-in-status" role="status"></p>
+      <a id="switch-workspace" href="/workspace/" hidden>Use a different workspace</a>
     </form>
     <section id="create-panel" class="workspace-panel workspace-onboarding" hidden>
       <h2>Create a company workspace</h2>
@@ -67,8 +71,13 @@
           <textarea id="question" rows="3" maxlength="1500" required placeholder="What is the travel reimbursement limit?"></textarea>
           <button class="workspace-primary">Find an answer</button>
         </form>
-        <p id="answer-status" role="status">Answers include excerpts you can verify in the source.</p>
-        <div id="evidence"></div>
+        <p id="answer-status" role="status"></p>
+        <section id="workspace-result" hidden aria-labelledby="workspace-answer-title">
+          <h3 id="workspace-answer-title">Answer</h3>
+          <div id="workspace-answer" aria-live="polite"></div>
+          <h3 class="workspace-sources-title">Sources</h3>
+          <div id="evidence"></div>
+        </section>
         <div id="answer-feedback"></div>
       </section>
       <section class="workspace-panel" aria-labelledby="library-title">

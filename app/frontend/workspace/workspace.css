@@ -1,3 +1,4 @@
+.workspace-page { height: auto; min-height: 100%; overflow: auto; }
 .company-workspace { display: block; height: auto; min-height: 100vh; overflow: auto; background: var(--bg-app); }
 .company-workspace [hidden] { display: none !important; }
 .workspace-header { display: flex; align-items: center; flex-wrap: wrap; gap: 1.1rem; padding: 1rem clamp(1rem, 4vw, 3rem); border-bottom: 1px solid var(--border-default); }
@@ -38,6 +39,12 @@
 .company-workspace #library { padding: 0; }
 .company-workspace #feedback-list { padding: 0; }
 .company-workspace #answer-feedback { margin-top: 1rem; }
+.company-workspace #workspace-answer { margin-top: .65rem; }
+.company-workspace #workspace-answer p { color: var(--text-primary); line-height: 1.65; }
+.company-workspace #workspace-answer p + p { margin-top: .75rem; }
+.company-workspace #workspace-answer a { color: var(--mint); white-space: nowrap; }
+.company-workspace .workspace-evidence:target { border-top-color: var(--mint); }
+.company-workspace .workspace-sources-title { margin-top: 1.25rem; }
 .company-workspace #library-status { margin-top: .8rem; }
 .company-workspace [role=status]:empty { display: none; }
 @media (max-width: 760px) { .workspace-grid { grid-template-columns: 1fr; } }

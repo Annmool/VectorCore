@@ -3,8 +3,11 @@ const library = byId("library");
 const publish = byId("publish");
 const evidence = byId("evidence");
 const answerFeedback = byId("answer-feedback");
+const resultPanel = byId("workspace-result");
+const answerText = byId("workspace-answer");
 const groupNames = { everyone: "Everyone", it: "IT", hr: "HR" };
-let workspaceSlug = new URLSearchParams(location.search).get("workspace");
+const pageOptions = new URLSearchParams(location.search);
+let workspaceSlug = pageOptions.get("workspace");
 let invitation = new URLSearchParams(location.hash.slice(1)).get("invite");
 let signupEnabled = false;
 let pendingKey = "";
@@ -36,11 +39,11 @@ function button(label, action) {
   return node;
 }
 
-async function api(path, options = {}, credential = key, download = false) {
+async function api(path, options = {}, credential = key, download = false, slug = workspaceSlug) {
   const currentSession = session;
   const headers = new Headers(options.headers);
   if (credential) headers.set("Authorization", `Bearer ${credential}`);
-  if (workspaceSlug) headers.set("X-VectorCore-Workspace", workspaceSlug);
+  if (slug) headers.set("X-VectorCore-Workspace", slug);
   const response = await fetch(`/api/workspace${path}`, {
     ...options, headers, signal: AbortSignal.timeout(45000),
   });
@@ -74,6 +77,8 @@ function signOut(message = "") {
   user = null;
   libraryVersion = "";
   library.replaceChildren();
+  resultPanel.hidden = true;
+  answerText.textContent = "";
   evidence.replaceChildren();
   answerFeedback.replaceChildren();
   byId("feedback-list").replaceChildren();
@@ -85,7 +90,7 @@ function signOut(message = "") {
   byId("invite-status").textContent = "";
   byId("feedback-status").textContent = "";
   byId("ask").reset();
-  byId("answer-status").textContent = "Answers include excerpts you can verify in the source.";
+  byId("answer-status").textContent = "";
   setReplacement(null);
   byId("publish-status").textContent = "";
   byId("library-status").textContent = "";
@@ -99,8 +104,18 @@ function signOut(message = "") {
   byId("access-key").focus();
 }
 
-async function signIn(credential) {
-  user = await api("/me", {}, credential);
+function updateSignInDestination() {
+  const scoped = Boolean(workspaceSlug);
+  byId("signin-workspace").hidden = scoped;
+  byId("signin-workspace-label").hidden = scoped;
+  byId("switch-workspace").hidden = !scoped;
+}
+
+async function signIn(credential, slug = workspaceSlug) {
+  user = await api("/me", {}, credential, false, slug);
+  workspaceSlug = slug;
+  if (slug) history.replaceState(null, "", workspaceUrl());
+  updateSignInDestination();
   key = credential;
   pendingKey = "";
   byId("access-key").value = "";
@@ -131,7 +146,8 @@ byId("sign-in").addEventListener("submit", async (event) => {
   const credential = byId("access-key").value.trim();
   submit.disabled = true;
   try {
-    await signIn(credential);
+    const slug = workspaceSlug || byId("signin-workspace").value.trim() || null;
+    await signIn(credential, slug);
   } catch (error) {
     showError("sign-in-status", error);
   } finally {
@@ -210,11 +226,15 @@ byId("continue-to-workspace").addEventListener("click", async (event) => {
   }
 });
 
+updateSignInDestination();
 if (workspaceSlug && invitation) byId("join-panel").hidden = false;
 api("/onboarding", {}, "").then((options) => {
   signupEnabled = options.signup_enabled;
   byId("research-link").hidden = options.workspaces_only;
   byId("create-panel").hidden = !signupEnabled || Boolean(workspaceSlug) || Boolean(user);
+  if (pageOptions.get("action") === "create" && !byId("create-panel").hidden) {
+    byId("company-name").focus();
+  }
 }).catch((error) => showError("sign-in-status", error));
 
 async function refreshLibrary() {
@@ -358,9 +378,29 @@ async function download(id, version, filename, status) {
 }
 
 function clearAnswer() {
+  resultPanel.hidden = true;
+  answerText.textContent = "";
   evidence.replaceChildren();
   answerFeedback.replaceChildren();
   byId("answer-status").textContent = "Ask again to search the current library.";
+}
+
+function renderAnswer(text, citationCount) {
+  for (const line of text.split(/\n+/)) {
+    const paragraph = element("p", "");
+    for (const part of line.split(/(\[\d+\])/)) {
+      const number = /^\[(\d+)\]$/.exec(part)?.[1];
+      if (number && Number(number) >= 1 && Number(number) <= citationCount) {
+        const link = element("a", part);
+        link.href = `#workspace-source-${number}`;
+        link.setAttribute("aria-label", `View source ${number}`);
+        paragraph.append(link);
+      } else {
+        paragraph.append(part);
+      }
+    }
+    answerText.append(paragraph);
+  }
 }
 
 byId("ask").addEventListener("submit", async (event) => {
@@ -369,31 +409,38 @@ byId("ask").addEventListener("submit", async (event) => {
   if (!query) return;
   const submit = event.submitter;
   submit.disabled = true;
-  evidence.replaceChildren();
-  answerFeedback.replaceChildren();
+  clearAnswer();
   byId("answer-status").textContent = "Searching your documents…";
   try {
     const answer = await api("/ask", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query }),
     });
-    byId("answer-status").textContent = answer.abstained ? answer.message : "Matching excerpts from your documents";
-    for (const citation of answer.citations) {
+    byId("answer-status").textContent = answer.abstained ? answer.message : "";
+    if (!answer.abstained) {
+      renderAnswer(answer.answer || "This server returned source excerpts without an answer.", answer.citations.length);
+      resultPanel.hidden = false;
+    }
+    for (const [index, citation] of answer.citations.entries()) {
       const card = element("article", "");
       card.className = "workspace-evidence";
+      card.id = `workspace-source-${index + 1}`;
       const label = [`Version ${citation.version}`, `Effective ${citation.effective_date}`];
       if (citation.page) label.push(`Page ${citation.page}`);
       const ranks = [];
       if (citation.dense_rank) ranks.push(`Dense rank ${citation.dense_rank}`);
       if (citation.bm25_rank) ranks.push(`BM25 rank ${citation.bm25_rank}`);
-      const details = element("details", "");
-      details.append(element("summary", "Why this passage?"), element("p", ranks.join(" · ")));
       card.append(
-        element("strong", citation.title), element("p", label.join(" · ")),
-        element("blockquote", citation.excerpt), details,
-        button("Download source", () => download(
-          citation.document_id, citation.version, citation.filename, "answer-status"
-        )),
+        element("strong", `[${index + 1}] ${citation.title}`), element("p", label.join(" · ")),
+        element("blockquote", citation.excerpt)
       );
+      if (ranks.length) {
+        const details = element("details", "");
+        details.append(element("summary", "Why this passage?"), element("p", ranks.join(" · ")));
+        card.append(details);
+      }
+      card.append(button("Download source", () => download(
+        citation.document_id, citation.version, citation.filename, "answer-status"
+      )));
       evidence.append(card);
     }
     const reason = answer.abstained ? "missing" : "outdated";
