@@ -160,7 +160,7 @@ pip install -r requirements.txt
 ```bash
 python run_server.py
 ```
-Open **`http://localhost:8000`** in your browser. API docs available at **`http://localhost:8000/docs`**.
+Open **`http://localhost:8000`** and choose **Research Console** (`/research/`) or **Company Knowledge** (`/workspace/`). API docs are at **`http://localhost:8000/docs`**.
 
 The local server and Compose port default to loopback. The API is designed for a trusted local demo and has no authentication. Keep administrative endpoints and private documents off shared deployments.
 
@@ -187,7 +187,7 @@ Reissue a key with the same username to invalidate the old one. Include the inte
 
 Administrators can publish text PDFs, Markdown, and plain text, replace the current version, change visibility, or retire a document. Everyone can read Everyone documents. IT and HR members also see their own group's documents. Administrators can read every group. A replacement remains queued or indexing until its text and vectors are ready, and a failed replacement leaves the previous version current. Retirement removes a document from search and downloads while retaining its history on disk.
 
-Answers are local excerpts with version, effective date, PDF page when available, and a source download. The workspace applies access rules before building dense and sparse indexes and rechecks access for downloads. Questions with insufficient matching terms return an abstention. The workspace supports direct evidence lookup and uses no external answer provider. Image-only PDFs require a text layer. The model revision and backend are recorded on first successful indexing. Preserve the same embedding backend when restarting an existing workspace.
+The workspace displays an answer above its clickable source numbers. It uses direct evidence for factual questions and summarizes supported résumé sections for profile questions. A first or last name works when it matches one readable profile. If several profiles match, the workspace asks for the full name. Sources include the version, effective date, PDF page when available, and a download. Search and downloads enforce document access. Questions without enough evidence return an abstention. Answers are composed locally. Image-only PDFs require a text layer. The model revision and backend are recorded on first successful indexing. Preserve the same embedding backend when restarting an existing workspace.
 
 Set `VECTORCORE_WORKSPACE_NAME` to display the company name after sign-in. Employees can explicitly share a missing or outdated question with administrators, who can review and resolve reports in the workspace.
 
@@ -195,14 +195,14 @@ Run the workspace lifecycle and fictional-corpus tests with `python -m pytest -q
 
 ### Host self-service company workspaces
 
-Enable public signup on your deployment, then open `/workspace/` and select **Create a company workspace**. Each company starts with an empty library, its own database, and a unique sign-in URL such as `/workspace/?workspace=acme`.
+Enable public signup on your deployment, then choose **Create a workspace** under **Company Knowledge** on the home page. Each company starts with an empty library, its own database, and a unique sign-in URL such as `/workspace/?workspace=acme`.
 
 ```powershell
 $env:VECTORCORE_PUBLIC_SIGNUP = "1"
 python run_server.py
 ```
 
-Save the administrator key shown after creation. In **Team access**, choose a group and generate an invitation link for a teammate. Share the link privately. It expires in 48 hours and can be accepted once. The teammate gets a separate access key and uses the company URL for future sign-ins. Administrators can revoke employees from **Team access**.
+Save the administrator key shown after creation. In **Team access**, choose a group and generate an invitation link for a teammate. Share the link privately. It expires in 48 hours and can be accepted once. The teammate gets a separate access key and can sign in using the company URL or by entering its URL name from the home page. Administrators can revoke employees from **Team access**.
 
 For a public host, put the app behind an HTTPS reverse proxy, limit signup and upload traffic at the proxy, run one application worker, and persist and back up `data/companies` (or `VECTORCORE_COMPANIES_DIR`). Include the registry and company databases in consistent backups. Public signup defaults to off and switches the app into workspace-only mode when enabled. To keep workspace-only mode after closing signup, set `VECTORCORE_WORKSPACES_ONLY=1`. The default capacity is 10 company workspaces per host, configurable with `VECTORCORE_MAX_WORKSPACES`. Each self-service workspace supports up to 100 active members and outstanding invitations combined, and up to 100 uploaded versions or 100 MB of originals, including history.
 
