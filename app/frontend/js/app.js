@@ -1271,7 +1271,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // Clear query button
-  document.getElementById("btn-clear-proj-query").addEventListener("click", () => {
+  document.getElementById("btn-clear-proj-query")?.addEventListener("click", () => {
     projQueryData = null;
     document.getElementById("btn-clear-proj-query").style.display = "none";
     document.getElementById("proj-query-input").value = "";
