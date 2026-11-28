@@ -6,222 +6,113 @@
   <title>VectorCore • Research Console</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400;1,600&family=JetBrains+Mono:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-  <link rel="stylesheet" href="/css/styles.css?v=4.0">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2">
+  <link rel="stylesheet" href="/css/styles.css?v=5">
+  <link rel="stylesheet" href="/css/console.css?v=1">
 </head>
 <body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
   <div class="app-container">
-    <!-- Sleek Left Sidebar Navigation -->
-    <aside class="sidebar">
-      <!-- Brand Header -->
-      <a class="brand" href="/" aria-label="VectorCore home" style="text-decoration:none;">
-        <div class="brand-logo-icon">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-            <rect x="4" y="6" width="3.5" height="12" rx="1.5" fill="currentColor"/>
-            <rect x="10.25" y="3" width="3.5" height="18" rx="1.5" fill="currentColor"/>
-            <rect x="16.5" y="8" width="3.5" height="10" rx="1.5" fill="currentColor"/>
-          </svg>
-        </div>
-        <div class="brand-text-col">
-          <span class="brand-title">VectorCore</span>
-          <span class="brand-subtitle">RESEARCH CONSOLE</span>
-        </div>
+    <aside class="sidebar" id="console-navigation" aria-label="Research navigation">
+      <a class="brand" href="/" aria-label="VectorCore home">
+        <img src="/favicon.svg?v=2" width="30" height="30" alt="">
+        <span class="nav-label">VectorCore</span>
       </a>
-
-      <!-- Workspace Card -->
-      <div class="workspace-pill-card" id="workspace-selector-btn" title="Active Corpus Collection">
-        <div class="workspace-icon">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
-            <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path>
-            <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
-          </svg>
-        </div>
-        <div class="workspace-info">
-          <span class="workspace-tag">WORKSPACE local /</span>
-          <span class="workspace-name">papers</span>
-        </div>
-      </div>
-
-      <!-- Nav Menu -->
-      <nav class="nav-menu">
-        <div class="nav-section-label">EXPLORE</div>
-        <a class="nav-item" href="/workspace/" style="text-decoration:none;">
-          <span class="nav-label">Company workspace</span>
-        </a>
-
-        <button class="nav-item active" data-tab="rag-playground" id="tab-rag">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
-          </svg>
-          <span class="nav-label">RAG playground</span>
-          <span class="active-dot"></span>
-        </button>
-
-        <button class="nav-item" data-tab="search-studio" id="tab-search">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="11" cy="11" r="8"></circle>
-            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-          </svg>
-          <span class="nav-label">Search studio</span>
-          <span class="active-dot"></span>
-        </button>
-
-        <button class="nav-item" data-tab="hnsw-visualizer" id="tab-hnsw">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="18" cy="5" r="3"></circle>
-            <circle cx="6" cy="12" r="3"></circle>
-            <circle cx="18" cy="19" r="3"></circle>
-            <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
-            <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
-          </svg>
-          <span class="nav-label">Index topology</span>
-          <span class="active-dot"></span>
-        </button>
-
-        <button class="nav-item" data-tab="embedding-projector" id="tab-projector">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="3"></circle>
-            <path d="M12 2v3m0 14v3M2 12h3m14 0h3m-3.5-6.5l-2.1 2.1m-8.8 8.8l-2.1 2.1m0-13l2.1 2.1m8.8 8.8l2.1 2.1"></path>
-          </svg>
-          <span class="nav-label">Embedding space</span>
-          <span class="active-dot"></span>
-        </button>
-
-        <button class="nav-item" data-tab="chunking-lab" id="tab-chunking">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <rect x="3" y="3" width="7" height="7"></rect>
-            <rect x="14" y="3" width="7" height="7"></rect>
-            <rect x="14" y="14" width="7" height="7"></rect>
-            <rect x="3" y="14" width="7" height="7"></rect>
-          </svg>
-          <span class="nav-label">Chunking lab</span>
-          <span class="active-dot"></span>
-        </button>
-
-        <button class="nav-item" data-tab="quantization-lab" id="tab-quant">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polyline points="4 14 10 14 10 20"></polyline>
-            <polyline points="20 10 14 10 14 4"></polyline>
-            <line x1="14" y1="10" x2="21" y2="3"></line>
-            <line x1="3" y1="21" x2="10" y2="14"></line>
-          </svg>
-          <span class="nav-label">Quantization</span>
-          <span class="active-dot"></span>
-        </button>
-
-        <div class="nav-section-label">MANAGE</div>
-
-        <button class="nav-item" data-tab="ingest-hub" id="tab-ingest">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-            <polyline points="17 8 12 3 7 8"></polyline>
-            <line x1="12" y1="3" x2="12" y2="15"></line>
-          </svg>
-          <span class="nav-label">Ingestion hub</span>
-          <span class="active-dot"></span>
-        </button>
-
-        <button class="nav-item" data-tab="benchmark-hub" id="tab-benchmark">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <line x1="18" y1="20" x2="18" y2="10"></line>
-            <line x1="12" y1="20" x2="12" y2="4"></line>
-            <line x1="6" y1="20" x2="6" y2="14"></line>
-          </svg>
-          <span class="nav-label">Benchmarks</span>
-          <span class="active-dot"></span>
-        </button>
+      <nav class="nav-menu" aria-label="Research Console">
+        <div class="nav-section-label">Workspace</div>
+        <button type="button" class="nav-item active" data-tab="overview" title="Overview"><svg class="vc-icon" aria-hidden="true"><use href="/icons.svg#overview"></use></svg><span class="nav-label">Overview</span></button>
+        <button type="button" class="nav-item" data-tab="search-studio" title="Search playground"><svg class="vc-icon" aria-hidden="true"><use href="/icons.svg#search"></use></svg><span class="nav-label">Search playground</span></button>
+        <button type="button" class="nav-item" data-tab="rag-playground" title="RAG playground"><svg class="vc-icon" aria-hidden="true"><use href="/icons.svg#chat"></use></svg><span class="nav-label">RAG playground</span></button>
+        <button type="button" class="nav-item" data-tab="ingest-hub" title="Ingestion"><svg class="vc-icon" aria-hidden="true"><use href="/icons.svg#folder"></use></svg><span class="nav-label">Ingestion</span></button>
+        <div class="nav-section-label">Engine</div>
+        <button type="button" class="nav-item" data-tab="hnsw-visualizer" title="Index explorer"><svg class="vc-icon" aria-hidden="true"><use href="/icons.svg#graph"></use></svg><span class="nav-label">Index explorer</span></button>
+        <button type="button" class="nav-item" data-tab="embedding-projector" title="Embedding space"><svg class="vc-icon" aria-hidden="true"><use href="/icons.svg#scatter"></use></svg><span class="nav-label">Embedding space</span></button>
+        <button type="button" class="nav-item" data-tab="chunking-lab" title="Chunking lab"><svg class="vc-icon" aria-hidden="true"><use href="/icons.svg#split"></use></svg><span class="nav-label">Chunking lab</span></button>
+        <button type="button" class="nav-item" data-tab="quantization-lab" title="Quantization"><svg class="vc-icon" aria-hidden="true"><use href="/icons.svg#box"></use></svg><span class="nav-label">Quantization</span></button>
+        <button type="button" class="nav-item" data-tab="benchmark-hub" title="Benchmarks"><svg class="vc-icon" aria-hidden="true"><use href="/icons.svg#chart"></use></svg><span class="nav-label">Benchmarks</span></button>
       </nav>
-
-      <!-- Sidebar Status Telemetry Card -->
-      <div class="sidebar-status-card">
-        <div class="status-top-row">
-          <span class="status-label">Engine status</span>
-          <span class="status-live-pill"><span class="status-pulse-dot"></span> LIVE</span>
-        </div>
-        <div class="status-metric-row">
-          <span class="status-name" id="sidebar-index-name">HNSW index</span>
-          <span class="status-val-green" id="sidebar-index-status">healthy</span>
-        </div>
-        <div class="status-submetric-row">
-          <span id="sidebar-vector-count">12,480 vectors</span>
-          <span id="sidebar-dim-count">384d dimensions</span>
-        </div>
-        <div class="status-bar-track">
-          <div class="status-bar-fill" id="sidebar-status-fill" style="width: 78%;"></div>
-        </div>
-      </div>
-
-      <!-- Sidebar Settings Link -->
-      <div class="sidebar-bottom-link" id="btn-sidebar-settings">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <circle cx="12" cy="12" r="3"></circle>
-          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-        </svg>
-        <span>Settings</span>
+      <div class="sidebar-footer">
+        <a class="nav-item" href="/docs" title="API reference"><svg class="vc-icon" aria-hidden="true"><use href="/icons.svg#code"></use></svg><span class="nav-label">API reference</span></a>
+        <button type="button" class="nav-item" id="btn-sidebar-settings" title="Index settings"><svg class="vc-icon" aria-hidden="true"><use href="/icons.svg#settings"></use></svg><span class="nav-label">Index settings</span></button>
+        <a class="nav-item sidebar-company" href="/workspace/" title="Company workspace"><svg class="vc-icon" aria-hidden="true"><use href="/icons.svg#shield"></use></svg><span class="nav-label">Company workspace</span><svg class="vc-icon" aria-hidden="true"><use href="/icons.svg#external"></use></svg></a>
       </div>
     </aside>
+    <button type="button" id="nav-scrim" class="nav-scrim" aria-label="Close navigation" hidden></button>
 
-    <!-- Main Content Workspace -->
-    <main class="main-content">
-      <!-- Top Bar Header with Breadcrumbs & Action Utilities -->
+    <main class="main-content" id="main-content" tabindex="-1">
       <header class="top-bar">
-        <div class="breadcrumb-container">
-          <span class="crumb-root">Workspace</span>
-          <span class="crumb-separator">/</span>
-          <span class="crumb-active" id="topbar-crumb-active">RAG playground</span>
+        <button type="button" class="tool-button" id="nav-toggle" aria-label="Toggle sidebar" aria-controls="console-navigation" aria-expanded="true" title="Toggle sidebar"><svg class="vc-icon" aria-hidden="true"><use href="/icons.svg#panel"></use></svg></button>
+        <div class="breadcrumb-container" aria-label="Current location">
+          <span class="crumb-root">Research</span>
+          <span class="crumb-separator" aria-hidden="true">/</span>
+          <span class="crumb-active" id="topbar-crumb-active">Overview</span>
         </div>
-
         <div class="top-bar-actions">
-          <div class="system-status-pill">
-            <span class="system-dot"></span>
-            <span>All systems nominal</span>
-          </div>
-
-          <button class="icon-btn-round" id="btn-topbar-help" title="Documentation & Keyboard Shortcuts">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="12" cy="12" r="10"></circle>
-              <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
-              <line x1="12" y1="17" x2="12.01" y2="17"></line>
-            </svg>
-          </button>
-
-          <!-- Interactive Theme Toggle Button (Sun / Moon) -->
-          <button class="theme-toggle-btn" id="btn-theme-toggle" title="Toggle Theme (Dark / Light)">
-            <svg class="sun-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="12" cy="12" r="5"></circle>
-              <line x1="12" y1="1" x2="12" y2="3"></line>
-              <line x1="12" y1="21" x2="12" y2="23"></line>
-              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-              <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-              <line x1="1" y1="12" x2="3" y2="12"></line>
-              <line x1="21" y1="12" x2="23" y2="12"></line>
-              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
-              <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
-            </svg>
-            <svg class="moon-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none;">
-              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-            </svg>
-          </button>
+          <span class="connection-state" id="connection-state" role="status" data-state="checking"><span></span><span id="connection-label">Connecting</span></span>
+          <button type="button" class="command-trigger" id="command-trigger" aria-label="Open command palette" aria-keyshortcuts="Control+k Meta+k"><svg class="vc-icon" aria-hidden="true"><use href="/icons.svg#search"></use></svg><span>Go to…</span><kbd data-shortcut="K">Ctrl K</kbd></button>
+          <button type="button" class="tool-button" id="btn-topbar-help" aria-label="Keyboard shortcuts" title="Keyboard shortcuts"><svg class="vc-icon" aria-hidden="true"><use href="/icons.svg#help"></use></svg></button>
+          <button type="button" class="tool-button" id="btn-theme-toggle" aria-label="Switch color theme" title="Switch color theme"><svg class="vc-icon" aria-hidden="true"><use href="/icons.svg#sun"></use></svg></button>
         </div>
       </header>
 
-      <!-- Scrollable Workspace Body -->
       <div class="workspace-body">
-        <!-- =================================================================== -->
-        <!-- Tab 1: RAG Playground (Matches Screenshot 1 Pixel-for-Pixel)       -->
-        <!-- =================================================================== -->
-        <section class="tab-pane active" id="pane-rag-playground">
+        <section class="tab-pane active" id="pane-overview" aria-labelledby="overview-title">
+          <header class="page-header">
+            <div class="page-header-text">
+              <h1 class="page-title" id="overview-title">Overview</h1>
+              <p class="page-desc">Inspect the research collection and run retrieval experiments.</p>
+            </div>
+            <div class="page-header-actions">
+              <button class="btn btn-mint-primary" type="button" data-go="search-studio"><svg class="vc-icon" aria-hidden="true"><use href="/icons.svg#search"></use></svg> Run a search</button>
+            </div>
+          </header>
+
+          <dl class="metric-strip" aria-label="Live collection metrics">
+            <div><dt>Indexed vectors</dt><dd id="metric-count">—</dd></div>
+            <div><dt>Dimensions</dt><dd id="metric-dim">—</dd></div>
+            <div><dt>Active index</dt><dd id="metric-index">—</dd></div>
+            <div><dt>Raw vector size</dt><dd id="metric-size">—</dd></div>
+          </dl>
+          <p class="page-desc overview-error" id="overview-status" role="status" hidden></p>
+
+          <div class="overview-grid">
+            <section class="console-panel" aria-labelledby="collection-title">
+              <div class="console-panel-header">
+                <h2 id="collection-title">Collection</h2>
+                <button type="button" class="subtle-link" data-go="ingest-hub">Ingest documents <svg class="vc-icon" aria-hidden="true"><use href="/icons.svg#arrow"></use></svg></button>
+              </div>
+              <div class="collection-id">
+                <span class="collection-glyph"><svg class="vc-icon" aria-hidden="true"><use href="/icons.svg#database"></use></svg></span>
+                <div><strong id="overview-collection">—</strong><small>Research corpus</small></div>
+              </div>
+              <dl class="key-values">
+                <div><dt>Distance metric</dt><dd id="overview-metric">—</dd></div>
+                <div><dt>Compression experiment</dt><dd id="overview-format">—</dd></div>
+                <div><dt>Cached RAG answers</dt><dd id="overview-cache">—</dd></div>
+              </dl>
+              <p class="panel-note">Raw vector size estimates float32 storage before index overhead.</p>
+            </section>
+
+            <section class="console-panel" aria-labelledby="activity-title">
+              <div class="console-panel-header"><h2 id="activity-title">Session activity</h2></div>
+              <div id="overview-activity"><p class="panel-note">Run a search or benchmark to see its measured results here.</p></div>
+              <button type="button" class="subtle-link activity-link" data-go="benchmark-hub">Open benchmarks <svg class="vc-icon" aria-hidden="true"><use href="/icons.svg#arrow"></use></svg></button>
+            </section>
+          </div>
+
+          <section class="console-panel" aria-labelledby="tools-title">
+            <div class="console-panel-header"><h2 id="tools-title">Explore the engine</h2></div>
+            <div class="tool-list">
+              <button type="button" data-go="hnsw-visualizer"><svg class="vc-icon" aria-hidden="true"><use href="/icons.svg#graph"></use></svg><span><strong>Index explorer</strong><small>Inspect index structure and trace search traversal.</small></span><svg class="vc-icon" aria-hidden="true"><use href="/icons.svg#arrow"></use></svg></button>
+              <button type="button" data-go="rag-playground"><svg class="vc-icon" aria-hidden="true"><use href="/icons.svg#chat"></use></svg><span><strong>RAG playground</strong><small>Ask a research question and inspect its citations.</small></span><svg class="vc-icon" aria-hidden="true"><use href="/icons.svg#arrow"></use></svg></button>
+              <button type="button" data-go="embedding-projector"><svg class="vc-icon" aria-hidden="true"><use href="/icons.svg#scatter"></use></svg><span><strong>Embedding space</strong><small>Explore a two-dimensional projection of indexed vectors.</small></span><svg class="vc-icon" aria-hidden="true"><use href="/icons.svg#arrow"></use></svg></button>
+            </div>
+          </section>
+        </section>
+        <section class="tab-pane" id="pane-rag-playground">
           <!-- Page Header -->
           <div class="page-header">
             <div class="page-header-text">
-              <div class="category-tag">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-                  <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
-                </svg>
-                <span>GROUNDED RETRIEVAL</span>
-              </div>
               <h1 class="page-title">RAG playground</h1>
               <p class="page-desc">Ask research questions with answers grounded in your indexed corpus.</p>
             </div>
@@ -230,19 +121,12 @@
           <!-- Ask Your Corpus Query Card -->
           <div class="card ask-corpus-card">
             <div class="ask-card-header">
-              <div>
-                <span class="card-micro-label">ASK YOUR CORPUS</span>
-                <h3 class="ask-card-title">What do you want to understand?</h3>
-              </div>
-              <div class="ready-badge">
-                <span class="ready-dot"></span>
-                <span>Ready</span>
-              </div>
+              <h2 class="ask-card-title"><label for="rag-query-input">Ask a research question</label></h2>
             </div>
 
             <form id="rag-form" class="ask-form">
               <div class="prompt-box">
-                <textarea id="rag-query-input" rows="2" placeholder="How does HNSW achieve logarithmic search complexity?" required>How does HNSW achieve logarithmic search complexity?</textarea>
+                <textarea id="rag-query-input" rows="2" maxlength="4000" placeholder="How does HNSW achieve logarithmic search complexity?" required>How does HNSW achieve logarithmic search complexity?</textarea>
                 <div class="prompt-action-bar">
                   <button type="submit" class="btn btn-mint-generate" id="btn-submit-rag">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
@@ -265,13 +149,13 @@
                   <label class="clean-toggle">
                     <input type="checkbox" id="rag-toggle-rerank" checked>
                     <span class="toggle-track"></span>
-                    <span class="toggle-text">Cross-encoder rerank</span>
+                    <span class="toggle-text">Rerank passages</span>
                   </label>
                 </div>
 
                 <div class="options-right-group">
                   <div class="option-pill-group">
-                    <span class="option-label">Top K</span>
+                    <label class="option-label" for="rag-topk-select">Top K</label>
                     <select id="rag-topk-select" class="clean-select">
                       <option value="3">3</option>
                       <option value="5" selected>5</option>
@@ -296,8 +180,7 @@
 
           <!-- RESPONSE Section Header -->
           <div class="response-section-header">
-            <span class="section-micro-label">RESPONSE</span>
-            <h2 class="section-subtitle">Grounded answer</h2>
+            <h2 class="section-subtitle">Answer</h2>
           </div>
 
           <!-- Response & Evidence Grid -->
@@ -306,11 +189,11 @@
             <div class="card answer-display-card" id="rag-answer-container">
               <div class="answer-card-header" id="answer-header-bar" style="display: none;">
                 <div class="answer-header-left">
-                  <span class="badge-engine" id="rag-engine-badge">Engine: Extractive Synthesizer</span>
+                  <span class="badge-engine" id="rag-engine-badge"></span>
                   <span class="badge-cache" id="rag-cache-badge" style="display:none;">Cache Hit</span>
                 </div>
                 <div class="answer-header-right">
-                  <span class="latency-summary-badge" id="latency-summary-badge">21.4 ms</span>
+                  <span class="latency-summary-badge" id="latency-summary-badge"></span>
                 </div>
               </div>
 
@@ -323,45 +206,34 @@
                       <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
                     </svg>
                   </div>
-                  <h4 class="placeholder-title">Your answer will appear here</h4>
-                  <p class="placeholder-desc">Run a question to retrieve, rerank, and synthesize evidence from your local index.</p>
-
-                  <div class="pipeline-capsule-row">
-                    <span class="pipeline-chip">Dense</span>
-                    <span class="pipeline-dash">—</span>
-                    <span class="pipeline-chip">BM25</span>
-                    <span class="pipeline-dash">—</span>
-                    <span class="pipeline-chip">RRF</span>
-                    <span class="pipeline-dash">—</span>
-                    <span class="pipeline-chip pipeline-target">Answer</span>
-                  </div>
+                  <p class="placeholder-desc">Ask a question to see an answer with citations.</p>
                 </div>
               </div>
 
               <!-- Latency Waterfall Breakdown -->
               <div class="latency-waterfall-box" id="rag-latency-breakdown" style="display:none;">
                 <div class="waterfall-header">
-                  <span class="waterfall-title">EXECUTION BREAKDOWN</span>
+                  <span class="waterfall-title">Stage timings</span>
                   <span class="waterfall-total" id="time-total">0.0ms</span>
                 </div>
                 <div class="waterfall-bars">
                   <div class="waterfall-row">
                     <div class="wf-info">
-                      <span>1. Hybrid Search (Dense + BM25)</span>
+                      <span>Retrieval</span>
                       <span class="wf-time" id="time-retrieval">0ms</span>
                     </div>
                     <div class="wf-track"><div class="wf-fill wf-cyan" id="fill-retrieval" style="width: 0%;"></div></div>
                   </div>
                   <div class="waterfall-row">
                     <div class="wf-info">
-                      <span>2. Cross-Encoder Neural Rerank</span>
+                      <span>Reranking</span>
                       <span class="wf-time" id="time-rerank">0ms</span>
                     </div>
                     <div class="wf-track"><div class="wf-fill wf-purple" id="fill-rerank" style="width: 0%;"></div></div>
                   </div>
                   <div class="waterfall-row">
                     <div class="wf-info">
-                      <span>3. Citation Grounding & Synthesis</span>
+                      <span>Answer generation</span>
                       <span class="wf-time" id="time-gen">0ms</span>
                     </div>
                     <div class="wf-track"><div class="wf-fill wf-mint" id="fill-gen" style="width: 0%;"></div></div>
@@ -374,7 +246,6 @@
             <div class="card retrieved-evidence-card">
               <div class="evidence-header">
                 <div>
-                  <span class="card-micro-label">RETRIEVED EVIDENCE</span>
                   <div class="sources-title-row">
                     <h3 class="sources-heading">Sources</h3>
                     <span class="sources-count-pill" id="citations-count">0</span>
@@ -390,133 +261,129 @@
         </section>
 
         <!-- =================================================================== -->
-        <!-- Tab 2: Search Studio (Matches Screenshot 2 Pixel-for-Pixel)         -->
+        <!-- Search playground -->
         <!-- =================================================================== -->
-        <section class="tab-pane" id="pane-search-studio">
-          <!-- Page Header -->
-          <div class="page-header">
+        <section class="tab-pane" id="pane-search-studio" aria-labelledby="search-title">
+          <header class="page-header">
             <div class="page-header-text">
-              <div class="category-tag">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-                  <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
-                </svg>
-                <span>GROUNDED RETRIEVAL</span>
-              </div>
-              <h1 class="page-title">Search studio</h1>
-              <p class="page-desc">Inspect and benchmark every layer of your first-principles vector engine.</p>
+              <h1 class="page-title" id="search-title">Search playground</h1>
+              <p class="page-desc">Compare retrieval strategies and inspect how each passage was ranked.</p>
             </div>
-          </div>
+          </header>
 
-          <!-- Studio Search Bar (Matching Screenshot 2) -->
-          <div class="card studio-search-card">
-            <div class="studio-search-bar">
-              <svg class="search-lens-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="11" cy="11" r="8"></circle>
-                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-              </svg>
-              <input type="text" id="studio-query-input" class="studio-input" maxlength="4000" placeholder="Search indexed documents, e.g. HNSW graph traversal">
-
-              <div class="search-right-utilities">
-                <span class="key-shortcut-badge">⌘ K</span>
-                <button class="filter-toggle-btn" id="btn-toggle-filters">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <line x1="4" y1="21" x2="4" y2="14"></line>
-                    <line x1="4" y1="10" x2="4" y2="3"></line>
-                    <line x1="12" y1="21" x2="12" y2="12"></line>
-                    <line x1="12" y1="8" x2="12" y2="3"></line>
-                    <line x1="20" y1="21" x2="20" y2="16"></line>
-                    <line x1="20" y1="12" x2="20" y2="3"></line>
-                    <line x1="1" y1="14" x2="7" y2="14"></line>
-                    <line x1="9" y1="8" x2="15" y2="8"></line>
-                    <line x1="17" y1="16" x2="23" y2="16"></line>
-                  </svg>
-                  <span>Filters</span>
-                </button>
-                <button class="btn btn-mint-primary btn-sm" id="btn-studio-search">
-                  <span>Search</span>
-                </button>
-              </div>
-            </div>
-
-            <!-- Expandable Filter Settings Drawer -->
-            <div class="search-filter-drawer" id="search-filter-panel" style="display: none;">
-              <div class="filter-drawer-grid">
-                <div class="filter-item">
-                  <label class="filter-lbl">Fusion Strategy</label>
-                  <select id="studio-fusion-mode" class="clean-select-full">
-                    <option value="rrf" selected>Reciprocal Rank Fusion (RRF)</option>
-                    <option value="convex">Convex Linear Combination</option>
-                  </select>
-                </div>
-                <div class="filter-item">
-                  <label class="filter-lbl">Dense Weight (&alpha;): <span id="alpha-val-display" style="color:var(--mint); font-family:var(--font-mono);">0.65</span></label>
-                  <input type="range" id="studio-alpha-slider" min="0" max="1" step="0.05" value="0.65" class="clean-slider">
-                </div>
-                <div class="filter-item">
-                  <label class="filter-lbl">Year Provenance</label>
-                  <select id="studio-year-filter" class="clean-select-full">
-                    <option value="all" selected>All Publication Years</option>
-                    <option value="2018">&gt;= 2018</option>
-                    <option value="2020">&gt;= 2020</option>
-                    <option value="2022">&gt;= 2022</option>
-                  </select>
+          <div class="search-layout">
+            <form class="console-panel search-config" id="studio-form">
+              <div class="console-panel-header"><h2>Query</h2><kbd data-shortcut="Enter">Ctrl Enter</kbd></div>
+              <div class="search-form-fields">
+                <label for="studio-query-input">Search text</label>
+                <textarea id="studio-query-input" rows="3" maxlength="4000" required placeholder="How does HNSW traverse the graph?"></textarea>
+                <button type="button" class="subtle-link" id="studio-example">Use an example query <svg class="vc-icon" aria-hidden="true"><use href="/icons.svg#arrow"></use></svg></button>
+                <label for="studio-mode">Retrieval mode</label>
+                <select id="studio-mode">
+                  <option value="compare">Compare strategies</option>
+                  <option value="dense">Dense vector</option>
+                  <option value="bm25">BM25 keywords</option>
+                  <option value="hybrid">Hybrid fusion</option>
+                  <option value="rerank">Hybrid + rerank</option>
+                </select>
+                <div class="search-inline-fields">
+                  <div><label for="studio-k">Top K</label><input id="studio-k" type="number" min="1" max="100" value="5" required></div>
+                  <div><label for="studio-index">Active index</label><button type="button" class="index-setting-button" id="studio-index">Loading…</button></div>
                 </div>
               </div>
-            </div>
-          </div>
+              <details class="search-advanced">
+                <summary>Advanced configuration</summary>
+                <div class="search-form-fields">
+                  <label for="studio-year-filter">Published in or after</label>
+                  <input id="studio-year-filter" type="number" min="1900" max="9999" placeholder="Any year">
+                  <div data-modes="compare hybrid rerank">
+                    <label for="studio-fusion-mode">Fusion strategy</label>
+                    <select id="studio-fusion-mode">
+                      <option value="rrf">Reciprocal rank fusion</option>
+                      <option value="convex">Weighted scores</option>
+                    </select>
+                    <label for="studio-alpha-slider">Dense weight <output id="alpha-val-display">0.65</output></label>
+                    <input id="studio-alpha-slider" type="range" min="0" max="1" step="0.05" value="0.65">
+                  </div>
+                  <div data-modes="compare hybrid rerank" data-fusion="rrf">
+                    <label for="studio-rrf">RRF rank constant</label>
+                    <input id="studio-rrf" type="number" min="1" max="1000" value="60">
+                  </div>
+                  <div data-modes="compare rerank">
+                    <label for="studio-candidates">Rerank candidate limit</label>
+                    <input id="studio-candidates" type="number" min="1" max="200" value="15">
+                  </div>
+                  <div data-modes="compare dense" data-index="hnsw">
+                    <label for="studio-ef">Dense HNSW search breadth (ef)</label>
+                    <input id="studio-ef" type="number" min="1" max="1000" value="32">
+                  </div>
+                  <div data-modes="compare dense" data-index="ivf">
+                    <label for="studio-nprobe">Dense IVF clusters to probe</label>
+                    <input id="studio-nprobe" type="number" min="1" max="1000" value="4">
+                  </div>
+                </div>
+              </details>
+              <div class="search-submit"><button class="btn btn-mint-primary" id="btn-studio-search" type="submit"><svg class="vc-icon" aria-hidden="true"><use href="/icons.svg#search"></use></svg> Run search</button></div>
+            </form>
 
-          <!-- Studio Results Table (Matches Screenshot 2 Exactly) -->
-          <div class="card studio-table-card">
-            <div class="studio-table-header">
-              <span class="col-th col-th-result">RESULT</span>
-              <span class="col-th col-th-strategy">STRATEGY</span>
-              <span class="col-th col-th-score">SCORE</span>
-              <span class="col-th col-th-latency">LATENCY</span>
-              <span class="col-th col-th-action"></span>
-            </div>
-
-            <div class="studio-table-body" id="studio-table-rows" aria-live="polite">
-              <p class="empty-hint">Search the indexed documents to compare retrieval strategies.</p>
-            </div>
+            <section class="console-panel search-results-panel" aria-labelledby="studio-results-heading">
+              <div class="console-panel-header"><h2 id="studio-results-heading">Results</h2><span class="mono" id="studio-timing"></span></div>
+              <div class="strategy-switch" id="studio-strategies" role="group" aria-label="Retrieval strategy" hidden></div>
+              <p class="search-state" id="studio-state" role="status">Enter a query to view ranked passages.</p>
+              <div id="studio-output" hidden>
+                <details class="pipeline" open>
+                  <summary>Retrieval pipeline</summary>
+                  <div class="pipeline-flow" id="studio-pipeline"></div>
+                  <p class="pipeline-detail" id="pipeline-detail" aria-live="polite"></p>
+                </details>
+                <div id="studio-passages"></div>
+                <details class="raw-response">
+                  <summary>Raw JSON response</summary>
+                  <button type="button" class="pill-btn btn-sm" id="studio-copy">Copy JSON</button>
+                  <pre id="studio-json" tabindex="0" aria-label="Raw JSON response"></pre>
+                </details>
+              </div>
+            </section>
           </div>
         </section>
 
-        <!-- =================================================================== -->
-        <!-- Tab 3: HNSW Graph Visualizer (Index Topology)                      -->
-        <!-- =================================================================== -->
         <section class="tab-pane" id="pane-hnsw-visualizer">
           <div class="page-header">
             <div class="page-header-text">
-              <div class="category-tag">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"></circle></svg>
-                <span>GRAPH TOPOLOGY</span>
-              </div>
-              <h1 class="page-title">Index topology</h1>
-              <p class="page-desc">Hierarchical Navigable Small World (HNSW) multi-layer skip-graph traversal inspector.</p>
+              <h1 class="page-title">Index explorer</h1>
+              <p class="page-desc">Explore the active index and inspect the route a query takes through HNSW.</p>
             </div>
             <div class="page-header-actions">
               <button class="pill-btn branch-btn" id="btn-refresh-hnsw">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
-                <span>Refresh topology</span>
+                <span>Refresh index</span>
               </button>
             </div>
           </div>
 
-          <div class="card visualizer-card">
+          <p id="index-visual-state" class="search-state console-panel" role="status" hidden></p>
+          <section class="console-panel ivf-panel" id="ivf-panel" aria-labelledby="ivf-title" hidden>
+            <div class="console-panel-header"><h2 id="ivf-title">IVF clusters</h2><span class="mono" id="ivf-count"></span></div>
+            <div class="ivf-body">
+              <div><svg id="ivf-plot" viewBox="0 0 640 360" role="img" aria-label="Two-dimensional PCA projection of IVF vectors and centroids"></svg><p class="panel-note">2D PCA projection. Diamonds mark centroids.</p></div>
+              <div><label for="ivf-cluster-select">Inspect cluster</label><select id="ivf-cluster-select"></select><div id="ivf-detail" aria-live="polite"></div></div>
+            </div>
+          </section>
+          <div class="card visualizer-card" id="hnsw-panel" hidden>
             <div class="vis-header-bar">
               <div class="hnsw-stats-pills" id="hnsw-stats-row"></div>
 
               <div class="traversal-search-box">
-                <input type="text" id="hnsw-query-input" placeholder="Type query to trace beam search traversal (e.g. 'FlashAttention')..." class="custom-input-sm">
+                <input type="text" aria-label="Query to trace" id="hnsw-query-input" placeholder="Type query to trace beam search traversal (e.g. 'FlashAttention')..." class="custom-input-sm">
                 <button class="btn btn-mint-primary btn-sm" id="btn-trace-hnsw">Trace route</button>
               </div>
             </div>
 
             <!-- Traversal Playback Group -->
             <div class="traversal-playback-group" id="hnsw-playback-controls" style="display:none;">
-              <button class="pill-btn btn-sm" id="btn-trace-prev" title="Previous Hop">⏮</button>
-              <button class="btn btn-mint-primary btn-sm" id="btn-trace-playpause">▶ Play</button>
-              <button class="pill-btn btn-sm" id="btn-trace-next" title="Next Hop">⏭</button>
+              <button class="pill-btn btn-sm" id="btn-trace-prev" title="Previous Hop">Previous</button>
+              <button class="btn btn-mint-primary btn-sm" id="btn-trace-playpause">Play</button>
+              <button class="pill-btn btn-sm" id="btn-trace-next" title="Next Hop">Next</button>
               <div class="step-indicator" id="hnsw-step-label">Step 0 / 0</div>
               <div class="speed-control">
                 <span class="filter-lbl" style="margin:0;">Speed:</span>
@@ -538,15 +405,15 @@
             </div>
 
             <!-- Legend Bar -->
-            <div class="graph-legend">
-              <div class="legend-item"><span class="legend-dot dot-ep"></span> Global Entry Point (Layer max)</div>
-              <div class="legend-item"><span class="legend-dot dot-l2"></span> Upper Express Skip-edges</div>
-              <div class="legend-item"><span class="legend-dot dot-l0"></span> Base Layer 0 (Dense Subgraph)</div>
-              <div class="legend-item"><span class="legend-dot dot-active-hop"></span> Traversal Beam Route</div>
-              <span class="legend-hint">Hover nodes to view metadata</span>
+<p class="graph-caption">Each row shows a graph layer. A node can appear on multiple layers. Amber marks the entry point, and green marks the selection or trace.</p>
+            <div class="graph-tools" role="group" aria-label="Graph controls">
+              <button type="button" class="pill-btn btn-sm" id="graph-zoom-out" aria-label="Zoom out">−</button>
+              <button type="button" class="pill-btn btn-sm" id="graph-zoom-in" aria-label="Zoom in">+</button>
+              <button type="button" class="pill-btn btn-sm" id="graph-reset">Reset view</button>
+              <label for="graph-node-select">Inspect node</label><select id="graph-node-select"></select>
             </div>
-
-            <canvas id="hnsw-canvas" width="1120" height="480"></canvas>
+            <canvas id="hnsw-canvas" width="1120" height="480" tabindex="0" aria-label="Sampled HNSW graph. Drag or use arrow keys to pan. Use the node selector to inspect connections."></canvas>
+            <p id="graph-node-detail" class="panel-note" role="status">Select a node to inspect its neighbors.</p>
           </div>
         </section>
 
@@ -556,12 +423,8 @@
         <section class="tab-pane" id="pane-embedding-projector">
           <div class="page-header">
             <div class="page-header-text">
-              <div class="category-tag">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="3"></circle></svg>
-                <span>VECTOR SPACE</span>
-              </div>
               <h1 class="page-title">Embedding space</h1>
-              <p class="page-desc">2D Principal Component Analysis (PCA) projection of all vector embeddings with cluster inspection.</p>
+              <p class="page-desc">Inspect indexed vectors in two dimensions and see where a query lands.</p>
             </div>
             <div class="page-header-actions">
               <button class="pill-btn" id="btn-refresh-projector">
@@ -572,11 +435,13 @@
             </div>
           </div>
 
+          <p id="proj-load-state" class="search-state console-panel" role="status" hidden></p>
           <div class="card projector-card">
             <div class="proj-query-row">
               <div class="proj-input-wrap">
-                <input type="text" id="proj-query-input" placeholder="Project query into 2D semantic eigenspace (e.g. 'FlashAttention memory')..." class="custom-input">
-                <button class="btn btn-mint-primary btn-sm" id="btn-project-query">Project & Find Top-K</button>
+                <input type="text" id="proj-query-input" aria-label="Query to project" placeholder="Project a query, e.g. FlashAttention memory" class="custom-input">
+                <button class="btn btn-mint-primary btn-sm" id="btn-project-query" disabled>Project query</button>
+                <button class="pill-btn btn-sm" id="btn-clear-proj-query" type="button" hidden>Clear query</button>
               </div>
               <div class="proj-stats-pills" id="proj-stats-banner">
                 <span class="badge" id="proj-badge-variance">PCA Variance: PC1 --% | PC2 --%</span>
@@ -627,10 +492,6 @@
         <section class="tab-pane" id="pane-chunking-lab">
           <div class="page-header">
             <div class="page-header-text">
-              <div class="category-tag">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="7" height="7"></rect></svg>
-                <span>DATA PREPARATION</span>
-              </div>
               <h1 class="page-title">Chunking lab</h1>
               <p class="page-desc">Evaluate Fixed-Size, Sentence-Boundary, and Semantic Distance Gradient chunking side-by-side.</p>
             </div>
@@ -640,7 +501,7 @@
             <h3 class="ask-card-title" style="margin-bottom: 8px;">Document Chunking Strategy Benchmark</h3>
             <p class="page-desc" style="margin-bottom: 14px;">Paste sample text or load AI research excerpt to evaluate chunk boundaries, token distributions, and semantic coherence.</p>
 
-            <textarea id="chunking-text-input" rows="6" class="custom-textarea" placeholder="Paste sample text or paper section here..."></textarea>
+            <textarea id="chunking-text-input" aria-label="Text to split into chunks" rows="6" class="custom-textarea" placeholder="Paste sample text or paper section here..."></textarea>
 
             <div class="chunking-btn-row">
               <button class="pill-btn" id="btn-load-sample-text">Load Sample AI Research Text</button>
@@ -684,50 +545,60 @@
         <section class="tab-pane" id="pane-quantization-lab">
           <div class="page-header">
             <div class="page-header-text">
-              <div class="category-tag">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="4 14 10 14 10 20"></polyline></svg>
-                <span>MEMORY OPTIMIZATION</span>
-              </div>
               <h1 class="page-title">Quantization</h1>
-              <p class="page-desc">Quantize high-dimensional vector embeddings to shrink RAM footprint with minimal retrieval loss.</p>
+              <p class="page-desc">Compare compressed representations and reconstruction error on the active vectors.</p>
             </div>
           </div>
 
-          <div class="card">
-            <div class="quant-action-grid">
-              <div class="quant-option-card">
+          <p class="bench-chart-note">These experiments measure encoded vector size. Searches continue to use the active index.</p>
+          <div class="quant-action-grid">
+              <div class="card quant-option-card">
                 <div class="quant-head">
                   <h4>Int8 Scalar Quantization</h4>
-                  <span class="badge">4x Compression</span>
                 </div>
                 <p class="card-desc">Maps 32-bit floating point components to signed 8-bit integers using min/max range calibration.</p>
-                <div class="quant-metrics-box" id="int8-metrics-box">
+                <div class="quant-metrics-box" id="int8-metrics-box" role="status">
                   <div class="metric-row"><span>Status:</span> <strong>Ready</strong></div>
                 </div>
                 <button class="btn btn-mint-primary btn-block" id="btn-run-int8">Run Int8 Scalar Quantization</button>
               </div>
 
-              <div class="quant-option-card">
+              <div class="card quant-option-card">
                 <div class="quant-head">
                   <h4>Product Quantization (PQ)</h4>
-                  <span class="badge">8x - 32x Compression</span>
                 </div>
                 <p class="card-desc">Decomposes vector into M sub-spaces with K-Means centroids and Asymmetric Distance Computation (ADC).</p>
                 <div class="inline-select" style="margin-bottom: 12px;">
-                  <span class="filter-lbl" style="margin:0;">Sub-vectors (M):</span>
+                  <label class="filter-lbl" for="pq-m-select">Number of subvectors</label>
                   <select id="pq-m-select" class="clean-select">
-                    <option value="4">M=4 (96-byte ADC)</option>
-                    <option value="8" selected>M=8 (48-byte ADC)</option>
-                    <option value="16">M=16 (24-byte ADC)</option>
+                    <option value="4">4</option>
+                    <option value="8" selected>8</option>
+                    <option value="16">16</option>
                   </select>
                 </div>
-                <div class="quant-metrics-box" id="pq-metrics-box">
+                <div class="quant-metrics-box" id="pq-metrics-box" role="status">
                   <div class="metric-row"><span>Status:</span> <strong>Ready</strong></div>
                 </div>
                 <button class="btn btn-mint-primary btn-block" id="btn-run-pq">Train & Quantize with PQ</button>
               </div>
-            </div>
           </div>
+          <section class="console-panel quant-inspector" id="quant-inspector" hidden aria-labelledby="quant-inspector-title">
+            <div class="console-panel-header"><h2 id="quant-inspector-title">PQ codebook inspection</h2></div>
+            <div class="quant-inspector-body">
+              <p id="quant-summary" class="mono"></p>
+              <div id="quant-partitions" class="quant-partitions" role="group" aria-label="Select a subvector"></div>
+              <label for="quant-subvector">Inspect a subvector</label>
+              <select id="quant-subvector"></select>
+              <dl class="key-values">
+                <div><dt>Vector dimensions</dt><dd id="quant-range"></dd></div>
+                <div><dt>Encoded centroid ID</dt><dd id="quant-code"></dd></div>
+                <div><dt>Original</dt><dd><code id="quant-original"></code></dd></div>
+                <div><dt>Codebook centroid</dt><dd><code id="quant-centroid"></code></dd></div>
+                <div><dt>Reconstructed</dt><dd><code id="quant-reconstruction"></code></dd></div>
+              </dl>
+              <p class="panel-note">Shows the first eight components of each partition for one indexed vector.</p>
+            </div>
+          </section>
         </section>
 
         <!-- =================================================================== -->
@@ -736,32 +607,29 @@
         <section class="tab-pane" id="pane-ingest-hub">
           <div class="page-header">
             <div class="page-header-text">
-              <div class="category-tag">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path></svg>
-                <span>INGESTION PIPELINE</span>
-              </div>
-              <h1 class="page-title">Ingestion hub</h1>
-              <p class="page-desc">Upload PDFs, Markdown research notes, Python source code, or JSON to expand your vector index.</p>
+              <h1 class="page-title">Ingestion</h1>
+              <p class="page-desc">Add PDF, Markdown, text, Python, or HTML files to the research collection.</p>
             </div>
             <div class="page-header-actions">
               <button class="btn btn-mint-primary btn-sm" id="btn-reseed">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
-                <span>Seed AI Papers</span>
+                <span>Reseed research corpus</span>
               </button>
             </div>
           </div>
 
           <div class="card">
             <form id="upload-form" class="upload-form">
-              <div class="drop-zone" id="file-drop-zone">
-                <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-                <p class="drop-prompt">Drag & drop your PDF, Markdown, or Code file here or <span class="browse-link">browse</span></p>
-                <input type="file" id="file-input" style="display: none;" accept=".pdf,.md,.txt,.py,.json">
-              </div>
+              <button type="button" class="drop-zone" id="file-drop-zone">
+                <svg class="vc-icon" aria-hidden="true"><use href="/icons.svg#folder"></use></svg>
+                <span class="drop-prompt">Choose a file or drag it here</span>
+                <small>Up to 10 MB</small>
+              </button>
+              <input type="file" id="file-input" hidden accept=".pdf,.md,.markdown,.txt,.py,.html,.htm">
 
               <div class="upload-options-row">
                 <div class="filter-group">
-                  <label class="filter-lbl">Chunking Strategy:</label>
+                  <label class="filter-lbl" for="upload-strategy">Chunking strategy</label>
                   <select id="upload-strategy" class="clean-select">
                     <option value="semantic" selected>Semantic Distance Gradient</option>
                     <option value="sentence">Sentence Boundary Preservation</option>
@@ -771,7 +639,7 @@
                 <button type="submit" class="btn btn-mint-primary" id="btn-submit-upload">Ingest into Vector DB</button>
               </div>
             </form>
-            <div id="upload-status-box" style="margin-top: 15px;"></div>
+            <div id="upload-status-box" role="status" style="margin-top: 15px;"></div>
           </div>
         </section>
 
@@ -781,32 +649,29 @@
         <section class="tab-pane" id="pane-benchmark-hub">
           <div class="page-header">
             <div class="page-header-text">
-              <div class="category-tag">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="20" x2="18" y2="10"></line></svg>
-                <span>EVALUATION SUITE</span>
-              </div>
               <h1 class="page-title">Benchmarks</h1>
-              <p class="page-desc">Benchmark custom Flat, IVF, and HNSW indexes against C++ FAISS baselines and compute Recall@K, MRR, and NDCG.</p>
+              <p class="page-desc">Measure index speed and recall, or evaluate ranked passages against labeled research questions.</p>
             </div>
             <div class="page-header-actions">
-              <button class="btn btn-mint-primary btn-sm" id="btn-run-benchmark">Run Benchmark Suite</button>
-              <button class="pill-btn btn-sm" id="btn-run-eval">Run QA Eval</button>
+              <button class="btn btn-mint-primary btn-sm" id="btn-run-benchmark">Run index benchmark</button>
+              <button class="pill-btn btn-sm" id="btn-run-eval">Run retrieval evaluation</button>
             </div>
           </div>
 
           <div class="card">
-            <h3 class="ask-card-title" style="margin-bottom: 8px;">Algorithm Benchmark: Speed vs. Recall Tradeoff</h3>
-            <p class="page-desc" style="margin-bottom: 16px;">Measures latency, QPS, build time, and Recall@10 across exact Flat, IVF K-Means, HNSW graph, and FAISS C++.</p>
-            <div class="benchmark-table-wrapper" id="benchmark-results-container">
-              <p class="empty-hint">Click 'Run Benchmark Suite' to execute queries across Flat, IVF, HNSW, and FAISS.</p>
+            <h3 class="ask-card-title" style="margin-bottom: 8px;">Index speed and recall</h3>
+            <p class="page-desc" style="margin-bottom: 16px;">Compares index searches on the same synthetic vectors and queries.</p>
+            <div class="benchmark-table-wrapper" id="benchmark-results-container" aria-live="polite">
+              <p class="empty-hint">Run the suite to compare recall and measured query latency.</p>
             </div>
           </div>
 
           <div class="card" style="margin-top: 16px;">
-            <h3 class="ask-card-title" style="margin-bottom: 8px;">Information Retrieval Evaluation (Recall@K, MRR, NDCG)</h3>
-            <p class="page-desc" style="margin-bottom: 16px;">Measure ground-truth ranking quality against the 15-question research benchmark QA test suite.</p>
-            <div class="eval-metrics-grid" id="eval-metrics-container">
-              <p class="empty-hint">Click 'Run QA Eval' to compute Recall@1, Recall@5, MRR, MAP, and NDCG.</p>
+            <h3 class="ask-card-title" style="margin-bottom: 8px;">Research retrieval evaluation</h3>
+            <p class="page-desc" style="margin-bottom: 16px;">Measure ranking quality against labeled research questions.</p>
+            <p class="bench-info" id="eval-context"></p>
+            <div class="eval-metrics-grid" id="eval-metrics-container" aria-live="polite">
+              <p class="empty-hint">Run the evaluation to see retrieval metrics.</p>
             </div>
           </div>
         </section>
@@ -815,66 +680,42 @@
   </div>
 
   <!-- Settings Modal (Quick Index Switcher & Algorithm Tuning) -->
-  <div class="modal-backdrop" id="settings-modal" style="display:none;">
-    <div class="card modal-dialog">
-      <div class="card-header" style="border:none; padding:0 0 16px 0;">
-        <h3 class="card-title">Console Settings & Engine Parameters</h3>
-        <button class="pill-btn btn-sm" id="btn-close-settings">&times;</button>
-      </div>
-      <div class="modal-form">
-        <div class="filter-item" style="margin-bottom: 14px;">
-          <label class="filter-lbl">Active Index Structure</label>
-          <select id="index-type-select" class="clean-select-full">
-            <option value="hnsw" selected>HNSW (Hierarchical Navigable Small World)</option>
-            <option value="ivf">IVF (Inverted File / K-Means Clusters)</option>
-            <option value="flat">Flat (Exact Brute-Force L2/Cosine)</option>
-          </select>
-        </div>
-        <div class="filter-item" style="margin-bottom: 18px;">
-          <label class="filter-lbl">HNSW Search Beam (ef_search)</label>
-          <input type="number" id="setting-ef-search" value="32" min="8" max="128" class="custom-input-sm" style="width: 100%;">
-        </div>
-        <button class="btn btn-mint-primary btn-block" id="btn-save-settings">Save & Rebuild</button>
-      </div>
-    </div>
-  </div>
+  <dialog class="console-dialog" id="settings-modal" aria-labelledby="settings-title">
+    <form method="dialog">
+      <div class="dialog-header"><h2 id="settings-title">Index settings</h2><button class="tool-button" aria-label="Close settings" value="cancel">×</button></div>
+    </form>
+    <p class="page-desc">Changing the active index rebuilds the research collection and affects subsequent searches.</p>
+    <label for="index-type-select">Active index</label>
+    <select id="index-type-select">
+      <option value="hnsw">HNSW · graph search</option>
+      <option value="ivf">IVF · clustered search</option>
+      <option value="flat">Flat · exact search</option>
+    </select>
+    <p class="dialog-status" id="settings-status" role="status"></p>
+    <button type="button" class="btn btn-mint-primary" id="btn-save-settings">Apply and rebuild</button>
+  </dialog>
 
-  <!-- Help & Shortcuts Modal -->
-  <div class="modal-backdrop" id="help-modal" style="display:none;">
-    <div class="card modal-dialog">
-      <div class="card-header" style="border:none; padding:0 0 16px 0; display:flex; justify-content:space-between; align-items:center;">
-        <h3 class="card-title">Console Shortcuts & System Guide</h3>
-        <button class="pill-btn btn-sm" id="btn-close-help">&times;</button>
-      </div>
-      <div style="font-size:12.5px; color:var(--text-secondary); line-height:1.7;">
-        <p style="margin-bottom:8px;"><strong style="color:var(--text-white);">⌘ + Enter</strong> &bull; Run query / Generate answer in active view</p>
-        <p style="margin-bottom:8px;"><strong style="color:var(--text-white);">⌘ + K</strong> &bull; Quick search focus in Search studio</p>
-        <p style="margin-bottom:8px;"><strong style="color:var(--text-white);">Single Run Button:</strong> You can execute answers directly with the <span style="color:#10b981; font-weight:600;">✦ Generate answer</span> button inside your prompt card.</p>
-        <p style="margin-bottom:8px;"><strong style="color:var(--text-white);">Theme Toggle:</strong> Click the sun ☀️ / moon 🌙 button at the top right to switch between Obsidian Dark and Clean Light themes.</p>
-      </div>
-    </div>
-  </div>
+  <dialog class="console-dialog" id="help-modal" aria-labelledby="help-title">
+    <form method="dialog">
+      <div class="dialog-header"><h2 id="help-title">Keyboard shortcuts</h2><button class="tool-button" aria-label="Close keyboard shortcuts">×</button></div>
+    </form>
+    <dl class="key-values">
+      <div><dt>Open command palette</dt><dd><kbd data-shortcut="K">Ctrl K</kbd></dd></div>
+      <div><dt>Run the current query</dt><dd><kbd data-shortcut="Enter">Ctrl Enter</kbd></dd></div>
+      <div><dt>Dismiss a dialog</dt><dd><kbd>Esc</kbd></dd></div>
+    </dl>
+    <a class="subtle-link" href="/docs">Open API reference <svg class="vc-icon" aria-hidden="true"><use href="/icons.svg#external"></use></svg></a>
+  </dialog>
 
-  <!-- Chunk Inspector Modal -->
-  <div class="modal-backdrop" id="chunk-modal" style="display:none;">
-    <div class="card modal-dialog" style="width: 540px;">
-      <div class="card-header" style="border:none; padding:0 0 14px 0; display:flex; justify-content:space-between; align-items:center;">
-        <div>
-          <span class="card-micro-label" id="chunk-modal-strategy"></span>
-          <h3 class="card-title" id="chunk-modal-title" style="margin-top:2px;">Document Details</h3>
-        </div>
-        <button class="pill-btn btn-sm" id="btn-close-chunk-modal">&times;</button>
-      </div>
-      <div style="font-size:12px; color:var(--text-muted); margin-bottom:12px;" id="chunk-modal-meta"></div>
-      <div style="background:var(--bg-input); border:1px solid var(--border-default); border-radius:6px; padding:14px; font-size:13px; line-height:1.6; color:var(--text-primary); max-height:280px; overflow-y:auto;" id="chunk-modal-text">
-      </div>
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; font-family:var(--font-mono); font-size:11.5px; color:var(--text-muted);">
-        <span>Ranking score: <strong id="chunk-modal-score" style="color:#10b981;"></strong></span>
-        <span>Latency: <strong id="chunk-modal-latency" style="color:var(--text-white);"></strong></span>
-      </div>
-    </div>
-  </div>
+  <dialog class="console-dialog command-dialog" id="command-palette" aria-labelledby="command-title">
+    <h2 class="sr-only" id="command-title">Go to a view or action</h2>
+    <div class="command-input-wrap"><svg class="vc-icon" aria-hidden="true"><use href="/icons.svg#search"></use></svg><input id="command-input" aria-label="Find a view or action" role="combobox" aria-expanded="true" aria-controls="command-items" aria-autocomplete="list" placeholder="Find a view or action…" autocomplete="off" autofocus><kbd>Esc</kbd></div>
+    <div id="command-items" class="command-items" role="listbox" aria-label="Available commands"></div>
+    <div class="command-footer"><span><kbd>↑</kbd> <kbd>↓</kbd> Move</span><span><kbd>Enter</kbd> Open</span></div>
+  </dialog>
 
-  <script src="/js/app.js?v=4.5"></script>
+  <div class="console-toast" id="console-toast" role="status" hidden></div>
+  <script src="/js/app.js?v=5.0" defer></script>
+  <script src="/js/search.js?v=1" defer></script>
 </body>
 </html>

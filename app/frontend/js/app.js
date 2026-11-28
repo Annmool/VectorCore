@@ -1,213 +1,342 @@
 /**
  * VectorCore Research Console Application Logic
- * Matches Screenshot 1 & 2 Pixel-for-Pixel
  */
 
 document.addEventListener("DOMContentLoaded", () => {
   const escapeHtml = (value) => String(value ?? "").replace(/[&<>\"']/g, (char) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
   })[char]);
-  // Tab Navigation & Breadcrumb Setup
-  const navItems = document.querySelectorAll(".nav-item");
-  const tabPanes = document.querySelectorAll(".tab-pane");
-  const crumbActive = document.getElementById("topbar-crumb-active");
+  const byId = (id) => document.getElementById(id);
+  const navItems = [...document.querySelectorAll(".nav-item[data-tab]")];
+  const tabPanes = [...document.querySelectorAll(".tab-pane")];
+  const layout = document.querySelector(".app-container");
+  const main = byId("main-content");
+  const mobile = matchMedia("(max-width: 760px)");
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const toggle = byId("nav-toggle");
+  const scrim = byId("nav-scrim");
+  const settings = byId("settings-modal");
+  const indexSelect = byId("index-type-select");
+  const settingsStatus = byId("settings-status");
+  const saveIndex = byId("btn-save-settings");
+  const palette = byId("command-palette");
+  const commandInput = byId("command-input");
+  const commandItems = byId("command-items");
+  const toast = byId("console-toast");
+  const recent = [];
+  let activeTab;
+  let toastTimer;
+  let activeIndex;
+  let statusRequest = 0;
+  let commandCursor = 0;
 
-  const tabMetadata = {
-    "rag-playground": {
-      name: "RAG playground",
-      title: "RAG playground",
-      desc: "Ask research questions with answers grounded in your indexed corpus.",
-    },
-    "search-studio": {
-      name: "Search studio",
-      title: "Search studio",
-      desc: "Inspect and benchmark every layer of your first-principles vector engine.",
-    },
-    "hnsw-visualizer": {
-      name: "Index topology",
-      title: "Index topology",
-      desc: "Hierarchical Navigable Small World (HNSW) multi-layer skip-graph traversal inspector.",
-    },
-    "embedding-projector": {
-      name: "Embedding space",
-      title: "Embedding space",
-      desc: "2D Principal Component Analysis (PCA) projection of all vector embeddings with cluster inspection.",
-    },
-    "chunking-lab": {
-      name: "Chunking lab",
-      title: "Chunking lab",
-      desc: "Evaluate Fixed-Size, Sentence-Boundary, and Semantic Distance Gradient chunking side-by-side.",
-    },
-    "quantization-lab": {
-      name: "Quantization",
-      title: "Quantization",
-      desc: "Quantize high-dimensional vector embeddings to shrink RAM footprint with minimal retrieval loss.",
-    },
-    "ingest-hub": {
-      name: "Ingestion hub",
-      title: "Ingestion hub",
-      desc: "Upload PDFs, Markdown research notes, Python source code, or JSON to expand your vector index.",
-    },
-    "benchmark-hub": {
-      name: "Benchmarks",
-      title: "Benchmarks",
-      desc: "Benchmark custom Flat, IVF, and HNSW indexes against C++ FAISS baselines and compute Recall@K, MRR, and NDCG.",
-    },
-  };
-
-  navItems.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const targetTab = btn.getAttribute("data-tab");
-      if (!targetTab) return;
-      navItems.forEach((n) => n.classList.remove("active"));
-      tabPanes.forEach((p) => p.classList.remove("active"));
-
-      btn.classList.add("active");
-      const activePane = document.getElementById(`pane-${targetTab}`);
-      if (activePane) activePane.classList.add("active");
-
-      if (tabMetadata[targetTab] && crumbActive) {
-        crumbActive.textContent = tabMetadata[targetTab].name;
-      }
-
-      if (targetTab === "hnsw-visualizer") {
-        fetchAndRenderHNSWGraph();
-      } else if (targetTab === "embedding-projector") {
-        fetchAndRenderProjector();
-      }
-    });
-  });
-
-  // Interactive Theme Toggle (Sun / Moon)
-  const themeToggleBtn = document.getElementById("btn-theme-toggle");
-  const savedTheme = localStorage.getItem("vectorcore_theme") || "dark";
-  if (savedTheme === "light") {
-    document.documentElement.setAttribute("data-theme", "light");
+  function showToast(message) {
+    clearTimeout(toastTimer);
+    toast.hidden = false;
+    toast.textContent = message;
+    toastTimer = setTimeout(() => { toast.hidden = true; }, 4500);
   }
+  document.addEventListener("vectorcore:toast", ({ detail }) => showToast(detail));
 
-  themeToggleBtn?.addEventListener("click", () => {
-    const isLight = document.documentElement.getAttribute("data-theme") === "light";
-    if (isLight) {
-      document.documentElement.removeAttribute("data-theme");
-      localStorage.setItem("vectorcore_theme", "dark");
+  function setNavigation(open) {
+    if (mobile.matches) {
+      layout.classList.toggle("nav-open", open);
+      scrim.hidden = !open;
+      byId("console-navigation").inert = !open;
+      main.inert = open;
     } else {
-      document.documentElement.setAttribute("data-theme", "light");
-      localStorage.setItem("vectorcore_theme", "light");
+      layout.classList.toggle("nav-collapsed", !open);
+      localStorage.setItem("vectorcore_nav_collapsed", String(!open));
     }
-  });
+    toggle.setAttribute("aria-expanded", String(open));
+  }
 
-  // Help & Shortcuts Modal
-  const helpModal = document.getElementById("help-modal");
-  document.getElementById("btn-topbar-help")?.addEventListener("click", () => {
-    if (helpModal) helpModal.style.display = "flex";
+  function syncNavigation() {
+    layout.classList.remove("nav-open");
+    scrim.hidden = true;
+    byId("console-navigation").inert = false;
+    main.inert = false;
+    setNavigation(!mobile.matches && localStorage.getItem("vectorcore_nav_collapsed") !== "true");
+  }
+  syncNavigation();
+  mobile.addEventListener("change", syncNavigation);
+  toggle.addEventListener("click", () => {
+    const open = toggle.getAttribute("aria-expanded") === "false";
+    setNavigation(open);
+    if (open && mobile.matches) navItems.find((item) => item.dataset.tab === activeTab)?.focus();
   });
-  document.getElementById("btn-close-help")?.addEventListener("click", () => {
-    if (helpModal) helpModal.style.display = "none";
-  });
+  scrim.addEventListener("click", () => { setNavigation(false); toggle.focus(); });
 
-  // Global Keyboard Shortcut: ⌘+Enter or Ctrl+Enter to trigger active query
-  document.addEventListener("keydown", (e) => {
-    if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-      const activeTab = document.querySelector(".nav-item.active")?.getAttribute("data-tab");
-      if (activeTab === "rag-playground") {
-        document.getElementById("rag-form")?.requestSubmit();
-      } else if (activeTab === "search-studio") {
-        document.getElementById("btn-studio-search")?.click();
-      }
+  function navigate(target, { updateHash = true, focus = false } = {}) {
+    const current = navItems.find((item) => item.dataset.tab === target);
+    if (!current) return;
+    const changed = activeTab !== target;
+    activeTab = target;
+    for (const item of navItems) {
+      item.classList.toggle("active", item === current);
+      if (item === current) item.setAttribute("aria-current", "page");
+      else item.removeAttribute("aria-current");
     }
-  });
-
-  // Global Telemetry Polling
-  async function refreshSystemStatus() {
-    try {
-      const res = await fetch("/api/status");
-      const data = await res.json();
-      if (data.status === "online") {
-        const count = data.collection.count || 0;
-        const countFormatted = Number(count).toLocaleString();
-        const indexType = (data.collection.index_type || "hnsw").toUpperCase();
-
-        const sidebarIndexName = document.getElementById("sidebar-index-name");
-        if (sidebarIndexName) sidebarIndexName.textContent = `${indexType} index`;
-
-        const sidebarVectorCount = document.getElementById("sidebar-vector-count");
-        if (sidebarVectorCount) sidebarVectorCount.textContent = `${countFormatted} vectors`;
-
-        const sidebarStatusFill = document.getElementById("sidebar-status-fill");
-        if (sidebarStatusFill) {
-          const pct = Math.min(100, Math.max(15, (count / 15000) * 100));
-          sidebarStatusFill.style.width = `${pct}%`;
-        }
-
-        const indexSelect = document.getElementById("index-type-select");
-        if (indexSelect) indexSelect.value = data.collection.index_type;
-      }
-    } catch (e) {
-      console.warn("Status poll error:", e);
+    for (const pane of tabPanes) pane.classList.toggle("active", pane.id === "pane-" + target);
+    byId("topbar-crumb-active").textContent = current.textContent.trim();
+    if (updateHash && location.hash !== "#" + target) history.pushState(null, "", "#" + target);
+    if (mobile.matches) setNavigation(false);
+    if (changed) {
+      main.scrollTop = 0;
+      if (target === "hnsw-visualizer") fetchAndRenderHNSWGraph();
+      else stopTracePlayback();
+      if (target === "embedding-projector") fetchAndRenderProjector();
+    }
+    if (focus) {
+      const heading = byId("pane-" + target).querySelector("h1");
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
     }
   }
-  refreshSystemStatus();
 
-  // Settings Modal Controls
-  const settingsModal = document.getElementById("settings-modal");
-  document.getElementById("btn-sidebar-settings")?.addEventListener("click", () => {
-    if (settingsModal) settingsModal.style.display = "flex";
+  function navigateHash() {
+    const target = location.hash.slice(1);
+    if (target === "main-content") return;
+    navigate(navItems.some((item) => item.dataset.tab === target) ? target : "overview", { updateHash: false });
+  }
+  for (const item of navItems) item.addEventListener("click", () => navigate(item.dataset.tab, { focus: true }));
+  document.querySelectorAll("[data-go]").forEach((button) => {
+    button.addEventListener("click", () => navigate(button.dataset.go, { focus: true }));
   });
-  document.getElementById("btn-close-settings")?.addEventListener("click", () => {
-    if (settingsModal) settingsModal.style.display = "none";
+  addEventListener("hashchange", navigateHash);
+
+  const theme = byId("btn-theme-toggle");
+  function setTheme(light) {
+    if (light) document.documentElement.dataset.theme = "light";
+    else delete document.documentElement.dataset.theme;
+    theme.setAttribute("aria-pressed", String(light));
+  }
+  setTheme(localStorage.getItem("vectorcore_theme") === "light");
+  theme.addEventListener("click", () => {
+    const light = document.documentElement.dataset.theme !== "light";
+    localStorage.setItem("vectorcore_theme", light ? "light" : "dark");
+    setTheme(light);
+    if (activeTab === "hnsw-visualizer") renderHNSWCanvas(hnswGraphData);
+    if (activeTab === "embedding-projector" && projData) renderProjectorCanvas();
   });
-  document.getElementById("btn-save-settings")?.addEventListener("click", async () => {
-    const newIndex = document.getElementById("index-type-select")?.value;
-    if (newIndex) {
-      try {
-        await fetch("/api/collection/switch-index", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ index_type: newIndex }),
-        });
-        refreshSystemStatus();
-        fetchAndRenderHNSWGraph();
-      } catch (err) {
-        console.error("Index switch error:", err);
-      }
+
+  const help = byId("help-modal");
+  byId("btn-topbar-help").addEventListener("click", () => help.showModal());
+  const shortcuts = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
+  document.querySelectorAll("[data-shortcut]").forEach((kbd) => {
+    kbd.textContent = shortcuts + " " + kbd.dataset.shortcut;
+  });
+
+  function openSettings() {
+    if (settings.open) return;
+    if (!indexSelect.disabled) {
+      if (activeIndex) indexSelect.value = activeIndex;
+      saveIndex.disabled = !activeIndex;
+      settingsStatus.textContent = activeIndex ? "" : "Waiting for the engine connection.";
     }
-    if (settingsModal) settingsModal.style.display = "none";
-  });
+    settings.showModal();
+  }
+  byId("btn-sidebar-settings").addEventListener("click", openSettings);
+  byId("studio-index").addEventListener("click", openSettings);
 
-  // Seed Knowledge Base Button
-  document.getElementById("btn-reseed")?.addEventListener("click", async () => {
-    const btn = document.getElementById("btn-reseed");
-    btn.disabled = true;
-    const oldText = btn.innerHTML;
-    btn.innerHTML = "<span>Seeding...</span>";
-    try {
-      const res = await fetch("/api/collection/seed", { method: "POST" });
-      const data = await res.json();
-      alert(`Knowledge base ready: ${data.chunks_indexed || data.count} chunks indexed across ${data.documents || 22} papers!`);
-      refreshSystemStatus();
-      fetchAndRenderHNSWGraph();
-    } catch (e) {
-      alert(`Seeding failed: ${e.message}`);
-    } finally {
-      btn.disabled = false;
-      btn.innerHTML = oldText;
-    }
-  });
-
-  // Query Preset Chips (RAG playground)
-  document.querySelectorAll(".preset-chip").forEach((chip) => {
-    chip.addEventListener("click", () => {
-      const q = chip.getAttribute("data-q");
-      const input = document.getElementById("rag-query-input");
-      if (input) {
-        input.value = q;
-        document.getElementById("rag-form")?.dispatchEvent(new Event("submit"));
-      }
+  const commands = [
+    ...navItems.map((item) => ({ name: item.textContent.trim(), run: () => navigate(item.dataset.tab, { focus: true }) })),
+    { name: "Index settings", run: openSettings },
+    { name: "API reference", run: () => { location.href = "/docs"; } },
+    { name: "Company workspace", run: () => { location.href = "/workspace/"; } },
+    { name: "Keyboard shortcuts", run: () => help.showModal() },
+    { name: "Switch color theme", run: () => theme.click() },
+  ];
+  let visibleCommands = commands;
+  function selectCommand(index) {
+    commandCursor = index;
+    [...commandItems.querySelectorAll("button")].forEach((button, i) => {
+      button.classList.toggle("selected", i === index);
+      button.setAttribute("aria-selected", String(i === index));
     });
+    const selected = byId("command-option-" + index);
+    if (selected) {
+      commandInput.setAttribute("aria-activedescendant", selected.id);
+      selected.scrollIntoView({ block: "nearest" });
+    } else {
+      commandInput.removeAttribute("aria-activedescendant");
+    }
+  }
+  function runCommand(index) {
+    const command = visibleCommands[index];
+    if (!command) return;
+    palette.close();
+    command.run();
+  }
+  function renderCommands() {
+    const term = commandInput.value.toLowerCase().trim();
+    visibleCommands = commands.filter((command) => command.name.toLowerCase().includes(term));
+    commandItems.replaceChildren(...visibleCommands.map((command, index) => {
+      const button = document.createElement("button");
+      button.id = "command-option-" + index;
+      button.textContent = command.name;
+      button.type = "button";
+      button.setAttribute("role", "option");
+      button.tabIndex = -1;
+      button.addEventListener("click", () => runCommand(index));
+      return button;
+    }));
+    if (!visibleCommands.length) {
+      const message = document.createElement("p");
+      message.textContent = "No matching views or actions.";
+      commandItems.append(message);
+    }
+    selectCommand(0);
+  }
+  function openPalette() {
+    if (palette.open) return;
+    if (settings.open || help.open) return;
+    commandInput.value = "";
+    palette.showModal();
+    renderCommands();
+    commandInput.focus();
+  }
+  byId("command-trigger").addEventListener("click", openPalette);
+  commandInput.addEventListener("input", renderCommands);
+  palette.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      if (!visibleCommands.length) return;
+      event.preventDefault();
+      selectCommand((commandCursor + (event.key === "ArrowDown" ? 1 : -1) + visibleCommands.length) % visibleCommands.length);
+    } else if (event.key === "Enter" && event.target === commandInput) {
+      event.preventDefault();
+      runCommand(commandCursor);
+    }
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && layout.classList.contains("nav-open")) {
+      setNavigation(false);
+      toggle.focus();
+    }
+    if (!event.metaKey && !event.ctrlKey) return;
+    if (event.key.toLowerCase() === "k") {
+      event.preventDefault();
+      openPalette();
+    } else if (event.key === "Enter" && !document.querySelector("dialog[open]")) {
+      const formId = { "rag-playground": "rag-form", "search-studio": "studio-form" }[activeTab];
+      if (formId) {
+        event.preventDefault();
+        byId(formId).requestSubmit();
+      }
+    }
+  });
+
+  function setStatus(state, label) {
+    byId("connection-state").dataset.state = state;
+    if (byId("connection-label").textContent !== label) byId("connection-label").textContent = label;
+  }
+
+  async function refreshSystemStatus() {
+    const request = ++statusRequest;
+    try {
+      const response = await fetch("/api/status", { cache: "no-store", signal: AbortSignal.timeout(8000) });
+      if (!response.ok) throw new Error("Status unavailable");
+      const { status, collection, cache } = await response.json();
+      if (status !== "online" || !collection) throw new Error("Invalid status response");
+      if (request !== statusRequest) return;
+      activeIndex = collection.index_type;
+      byId("metric-count").textContent = collection.count.toLocaleString();
+      byId("metric-dim").textContent = collection.dim.toLocaleString();
+      byId("metric-index").textContent = activeIndex.toUpperCase();
+      byId("metric-size").textContent = collection.raw_memory_kb.toLocaleString(undefined, { maximumFractionDigits: 1 }) + " KiB";
+      byId("overview-collection").textContent = collection.name;
+      byId("overview-metric").textContent = collection.metric;
+      byId("overview-format").textContent = collection.is_quantized ? "Quantizer trained" : "Awaiting experiment";
+      byId("overview-cache").textContent = String(cache.size);
+      byId("overview-status").hidden = true;
+      if (!settings.open || settingsStatus.textContent === "Waiting for the engine connection.") {
+        indexSelect.value = activeIndex;
+        saveIndex.disabled = false;
+        settingsStatus.textContent = "";
+      }
+      setStatus("online", "Engine connected");
+      document.dispatchEvent(new CustomEvent("vectorcore:index", { detail: activeIndex }));
+    } catch {
+      if (request !== statusRequest) return;
+      activeIndex = undefined;
+      for (const id of ["metric-count", "metric-dim", "metric-index", "metric-size", "overview-collection", "overview-metric", "overview-format", "overview-cache"]) {
+        byId(id).textContent = "—";
+      }
+      const message = byId("overview-status");
+      message.hidden = false;
+      message.textContent = "Collection metrics are unavailable. Reconnecting to the engine…";
+      saveIndex.disabled = true;
+      if (!settingsStatus.textContent) settingsStatus.textContent = "Waiting for the engine connection.";
+      setStatus("offline", "Engine disconnected");
+      document.dispatchEvent(new CustomEvent("vectorcore:index", { detail: null }));
+    }
+  }
+
+  document.addEventListener("vectorcore:activity", ({ detail }) => {
+    const row = document.createElement("div");
+    row.className = "activity-row";
+    const label = document.createElement("strong");
+    label.textContent = detail.label;
+    const value = document.createElement("span");
+    value.textContent = detail.value;
+    row.append(label, value);
+    recent.unshift(row);
+    if (recent.length > 4) recent.pop();
+    byId("overview-activity").replaceChildren(...recent);
+  });
+
+  saveIndex.addEventListener("click", async () => {
+    if (indexSelect.disabled || !activeIndex) return;
+    if (indexSelect.value === activeIndex) {
+      if (settings.open) settings.close();
+      return;
+    }
+    saveIndex.disabled = true;
+    indexSelect.disabled = true;
+    settingsStatus.textContent = "Rebuilding the index…";
+    try {
+      const response = await fetch("/api/collection/switch-index", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ index_type: indexSelect.value }),
+      });
+      if (!response.ok) throw new Error("The engine could not rebuild the index.");
+      await refreshSystemStatus();
+      if (settings.open) settings.close();
+      showToast("Active index updated.");
+      if (activeTab === "hnsw-visualizer") fetchAndRenderHNSWGraph();
+    } catch (error) {
+      settingsStatus.textContent = error.message || "Could not connect to the engine.";
+    } finally {
+      saveIndex.disabled = !activeIndex;
+      indexSelect.disabled = false;
+    }
+  });
+
+  byId("btn-reseed").addEventListener("click", async () => {
+    if (!confirm("Replace the current research collection with the built-in corpus? Research uploads will be removed.")) return;
+    const button = byId("btn-reseed");
+    const previous = button.innerHTML;
+    button.disabled = true;
+    button.textContent = "Seeding…";
+    try {
+      const response = await fetch("/api/collection/seed", { method: "POST" });
+      if (!response.ok) throw new Error("The engine could not seed the collection.");
+      const data = await response.json();
+      showToast("Research corpus ready. " + Number(data.chunks_indexed ?? data.count).toLocaleString() + " vectors indexed.");
+      refreshSystemStatus();
+      if (activeTab === "hnsw-visualizer") fetchAndRenderHNSWGraph();
+    } catch (error) {
+      showToast(error.message || "The engine could not seed the collection.");
+    } finally {
+      button.disabled = false;
+      button.innerHTML = previous;
+    }
   });
 
   // =========================================================================
-  // Tab 1: RAG Q&A Execution (Matches Screenshot 1)
+  // Research Q&A and citations
   // =========================================================================
   const ragForm = document.getElementById("rag-form");
   const ragSubmitBtn = document.getElementById("btn-submit-rag");
@@ -275,19 +404,9 @@ document.addEventListener("DOMContentLoaded", () => {
     presetButtons.forEach((button) => { button.disabled = true; });
     resetRAGResponse("Retrieving sources…");
     ragSubmitBtn.disabled = true;
-    ragSubmitBtn.innerHTML = `<span>Thinking...</span>`;
-    ragAnswerText.innerHTML = `
-      <div class="grounded-placeholder">
-        <div class="placeholder-knot-circle" style="animation: pulseNeon 1.5s infinite;">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <line x1="12" y1="2" x2="12" y2="6"></line><line x1="12" y1="18" x2="12" y2="22"></line>
-            <line x1="4.93" y1="4.93" x2="7.76" y2="7.76"></line><line x1="16.24" y1="16.24" x2="19.07" y2="19.07"></line>
-            <line x1="2" y1="12" x2="6" y2="12"></line><line x1="18" y1="12" x2="22" y2="12"></line>
-          </svg>
-        </div>
-        <h4 class="placeholder-title">Retrieving evidence and preparing an answer</h4>
-      </div>
-    `;
+    const submitContent = ragSubmitBtn.innerHTML;
+    ragSubmitBtn.textContent = "Finding evidence…";
+    ragAnswerText.innerHTML = '<p class="search-state is-loading">Preparing a cited answer…</p>';
 
     try {
       const res = await fetch("/api/rag/ask", {
@@ -319,18 +438,13 @@ document.addEventListener("DOMContentLoaded", () => {
       ragForm.removeAttribute("aria-busy");
       presetButtons.forEach((button) => { button.disabled = false; });
       ragSubmitBtn.disabled = false;
-      ragSubmitBtn.innerHTML = `
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
-        </svg>
-        <span>Generate answer</span>
-      `;
+      ragSubmitBtn.innerHTML = submitContent;
     }
   });
 
   function renderRAGResponse(data) {
     if (answerHeaderBar) answerHeaderBar.style.display = "flex";
-    if (ragEngineBadge) ragEngineBadge.textContent = `Engine: ${data.engine || "Extractive Synthesizer"}`;
+    if (ragEngineBadge) ragEngineBadge.textContent = data.engine || "Answer";
     if (ragCacheBadge) ragCacheBadge.style.display = data.cache_hit ? "inline-block" : "none";
 
     let formattedHtml = escapeHtml(data.answer || "")
@@ -347,7 +461,7 @@ document.addEventListener("DOMContentLoaded", () => {
     formattedHtml = formattedHtml.replace(/\[(\d+(?:,\s*\d+)*)\]/g, (match, nums) => {
       const numList = nums.split(",").map((n) => n.trim());
       return numList
-        .map((n) => `<span class="citation-badge" data-cite-num="${n}">[${n}]</span>`)
+        .map((n) => `<button type="button" class="citation-badge" data-cite-num="${n}" aria-label="See source ${n}">[${n}]</button>`)
         .join("");
     });
 
@@ -400,7 +514,9 @@ document.addEventListener("DOMContentLoaded", () => {
       });
       badge.addEventListener("click", () => {
         if (targetCard) {
-          targetCard.scrollIntoView({ behavior: "smooth", block: "center" });
+          targetCard.tabIndex = -1;
+          targetCard.focus({ preventScroll: true });
+          targetCard.scrollIntoView({ behavior: reducedMotion.matches ? "instant" : "smooth", block: "center" });
           targetCard.classList.add("highlighted");
           setTimeout(() => targetCard.classList.remove("highlighted"), 2500);
         }
@@ -424,571 +540,367 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // =========================================================================
-  // Tab 2: Search Studio (Matches Screenshot 2 Table Design)
-  // =========================================================================
-  const studioAlphaSlider = document.getElementById("studio-alpha-slider");
-  const alphaDisplay = document.getElementById("alpha-val-display");
-  if (studioAlphaSlider && alphaDisplay) {
-    studioAlphaSlider.addEventListener("input", (e) => {
-      alphaDisplay.textContent = e.target.value;
-    });
-  }
-
-  // Toggle Filters Drawer
-  const btnToggleFilters = document.getElementById("btn-toggle-filters");
-  const filterPanel = document.getElementById("search-filter-panel");
-  if (btnToggleFilters && filterPanel) {
-    btnToggleFilters.addEventListener("click", () => {
-      filterPanel.style.display = filterPanel.style.display === "none" ? "block" : "none";
-    });
-  }
-
-  const studioSearchBtn = document.getElementById("btn-studio-search");
-  const studioInput = document.getElementById("studio-query-input");
-
-  let studioPending = false;
-
-  async function executeStudioSearch() {
-    const query = studioInput?.value.trim();
-    if (!query || studioPending) return;
-
-    const fusionMode = document.getElementById("studio-fusion-mode").value;
-    const alpha = Number(studioAlphaSlider.value);
-    const year = document.getElementById("studio-year-filter").value;
-    const filter = year === "all" ? null : { year: { $gte: Number(year) } };
-    const base = { query, k: 1, filter };
-    const hybrid = { ...base, fusion_method: fusionMode, alpha };
-    const strategies = [
-      { name: "Dense vector", color: "pill-dense-green", endpoint: "dense", body: base },
-      { name: fusionMode === "rrf" ? "Hybrid RRF" : "Hybrid convex", color: "pill-hybrid-blue", endpoint: "hybrid", body: hybrid },
-      { name: "Reranked hybrid", color: "pill-dense-purple", endpoint: "rerank", body: { ...hybrid, initial_k: 10 } },
-      { name: "BM25", color: "pill-bm25-amber", endpoint: "bm25", body: base },
-    ].map((strategy) => ({ ...strategy, status: "Searching…" }));
-
-    studioPending = true;
-    studioSearchBtn.disabled = true;
-    studioSearchBtn.textContent = "Searching…";
-    if (chunkModal) chunkModal.style.display = "none";
-    renderStudioTable(strategies);
-    try {
-      await Promise.all(strategies.map(async (strategy) => {
-        try {
-          const response = await fetch(`/api/search/${strategy.endpoint}`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            signal: AbortSignal.timeout(30000),
-            body: JSON.stringify(strategy.body),
-          });
-          if (!response.ok) {
-            strategy.status = `Search failed (HTTP ${response.status})`;
-            return;
-          }
-          const data = await response.json();
-          if (!Array.isArray(data?.results) ||
-              (data.results.length && !data.results[0]?.id)) {
-            strategy.status = "Invalid search response";
-            return;
-          }
-          strategy.result = data.results[0];
-          strategy.latency = data.timing?.total_ms ?? data.timing?.search_ms;
-          strategy.status = "No matching passages";
-        } catch (error) {
-          strategy.status = error.name === "TimeoutError" ? "Search timed out" : "Search unavailable";
-        } finally {
-          renderStudioTable(strategies);
-        }
-      }));
-    } finally {
-      studioPending = false;
-      studioSearchBtn.disabled = false;
-      studioSearchBtn.textContent = "Search";
-    }
-  }
-
-  // Chunk Inspector Modal
-  const chunkModal = document.getElementById("chunk-modal");
-  document.getElementById("btn-close-chunk-modal")?.addEventListener("click", () => {
-    if (chunkModal) chunkModal.style.display = "none";
-  });
-
-  function openChunkInspector(title, strategy, meta, text, score, latency) {
-    if (!chunkModal) return;
-    const stratEl = document.getElementById("chunk-modal-strategy");
-    const titleEl = document.getElementById("chunk-modal-title");
-    const metaEl = document.getElementById("chunk-modal-meta");
-    const textEl = document.getElementById("chunk-modal-text");
-    const scoreEl = document.getElementById("chunk-modal-score");
-    const latEl = document.getElementById("chunk-modal-latency");
-
-    if (stratEl) stratEl.textContent = `STRATEGY: ${strategy.toUpperCase()}`;
-    if (titleEl) titleEl.textContent = title;
-    if (metaEl) metaEl.textContent = meta;
-    if (textEl) textEl.textContent = text || "This result did not include passage text.";
-    if (scoreEl) scoreEl.textContent = score;
-    if (latEl) latEl.textContent = latency;
-    chunkModal.style.display = "flex";
-  }
-
-  function renderStudioTable(strategies) {
-    const table = document.getElementById("studio-table-rows");
-    const details = strategies.map((strategy) => {
-      const result = strategy.result;
-      const metadata = result?.metadata;
-      const title = metadata?.title || metadata?.source || result?.id;
-      const page = metadata?.page ?? metadata?.metadata?.page;
-      const provenance = [
-        metadata?.source, Number.isInteger(page) ? `Page ${page}` : null,
-      ].filter(Boolean).join(" · ");
-      const value = result?.rerank_score ?? result?.score;
-      return {
-        title,
-        provenance,
-        snippet: result?.text ?? metadata?.text,
-        score: Number.isFinite(value) ? value.toFixed(3) : "—",
-        latency: Number.isFinite(strategy.latency) ? `${strategy.latency} ms` : "—",
-      };
-    });
-
-    table.innerHTML = strategies.map((strategy, index) => {
-      const detail = details[index];
-      return `
-        <div class="studio-table-row">
-          <div class="row-cell-result">
-            <div class="file-details">
-              <span class="file-name">${escapeHtml(detail.title ?? strategy.status)}</span>
-              ${detail.provenance ? `<span class="file-path">${escapeHtml(detail.provenance)}</span>` : ""}
-            </div>
-          </div>
-          <div class="row-cell-strategy">
-            <span class="strategy-pill ${strategy.color}">${strategy.name}</span>
-          </div>
-          <div class="row-cell-score">${detail.score}</div>
-          <div class="row-cell-latency">${detail.latency}</div>
-          <div class="row-cell-action">
-            ${strategy.result ? '<button type="button" class="open-link-btn" aria-label="Inspect passage" title="Inspect passage">↗</button>' : ""}
-          </div>
-        </div>`;
-    }).join("");
-
-    table.querySelectorAll(".studio-table-row").forEach((row, index) => {
-      const detail = details[index];
-      row.querySelector(".open-link-btn")?.addEventListener("click", () => openChunkInspector(
-        detail.title, strategies[index].name, detail.provenance, detail.snippet,
-        detail.score, detail.latency,
-      ));
-    });
-  }
-
-  studioSearchBtn?.addEventListener("click", executeStudioSearch);
-  studioInput?.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      executeStudioSearch();
-    }
-  });
-
-  // =========================================================================
-  // Tab 3: HNSW Graph Visualizer Canvas & Traversal Debugger
-  // =========================================================================
-  let hnswGraphData = null;
-  let hnswTraceData = null;
-  let currentTraceStep = -1;
-  let traceTimer = null;
-  let traceSpeed = 500;
+  const graphCanvas = byId("hnsw-canvas");
+  const graphSelect = byId("graph-node-select");
+  const graphDetail = byId("graph-node-detail");
+  const graphState = byId("index-visual-state");
+  const hnswPanel = byId("hnsw-panel");
+  const ivfPanel = byId("ivf-panel");
+  const traceControls = byId("hnsw-playback-controls");
+  const traceHud = byId("hnsw-telemetry-hud");
+  const tracePlay = byId("btn-trace-playpause");
+  let hnswGraphData;
+  let traceSteps = [];
+  let traceStep = 0;
+  let traceTimer;
+  let graphRequest = 0;
+  let graphScale = 1;
+  let graphPan = { x: 0, y: 0 };
+  let graphPositions = [];
+  let drag;
+  let ivfData;
 
   async function fetchAndRenderHNSWGraph() {
-    try {
-      const res = await fetch(`/api/hnsw/graph?t=${Date.now()}`);
-      const data = await res.json();
-      hnswGraphData = data;
-      renderHNSWCanvas(data);
-    } catch (e) {
-      console.warn("HNSW Graph fetch error:", e);
-    }
-  }
-
-  document.getElementById("btn-refresh-hnsw").addEventListener("click", () => {
+    const request = ++graphRequest;
     stopTracePlayback();
-    hnswTraceData = null;
-    currentTraceStep = -1;
-    document.getElementById("hnsw-playback-controls").style.display = "none";
-    document.getElementById("hnsw-telemetry-hud").style.display = "none";
-    fetchAndRenderHNSWGraph();
-  });
-
-  // Trace Query Traversal Form
-  document.getElementById("btn-trace-hnsw").addEventListener("click", executeHNSWTrace);
-  document.getElementById("hnsw-query-input").addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      executeHNSWTrace();
-    }
-  });
-
-  async function executeHNSWTrace() {
-    const q = document.getElementById("hnsw-query-input").value.trim();
-    if (!q) return;
-
-    const btn = document.getElementById("btn-trace-hnsw");
-    btn.disabled = true;
-    btn.innerHTML = `<span>Tracing...</span>`;
-
+    traceControls.style.display = "none";
+    traceHud.style.display = "none";
+    traceSteps = [];
+    hnswGraphData = undefined;
+    hnswPanel.hidden = true;
+    ivfPanel.hidden = true;
+    graphState.hidden = false;
+    graphState.textContent = "Loading index structure…";
     try {
-      const res = await fetch("/api/hnsw/trace", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: q, k: 5 }),
-      });
-      const data = await res.json();
-      if (!data.steps || data.steps.length === 0) {
-        alert("No traversal steps recorded. Please seed the graph first.");
+      const response = await fetch("/api/hnsw/graph", { cache: "no-store", signal: AbortSignal.timeout(20000) });
+      if (!response.ok) throw new Error("Index explorer could not load. Try refreshing.");
+      const data = await response.json();
+      if (request !== graphRequest) return;
+      if (data.active_index === "flat") {
+        graphState.textContent = "Flat is active. Exact search compares the query against every vector.";
         return;
       }
-
-      hnswTraceData = data;
-      currentTraceStep = 0;
-      document.getElementById("hnsw-playback-controls").style.display = "flex";
-      document.getElementById("hnsw-telemetry-hud").style.display = "flex";
-
-      renderHNSWCanvas(hnswGraphData);
-      startTracePlayback();
-    } catch (err) {
-      console.error("Trace error:", err);
-      alert("Failed to trace query route: " + err.message);
-    } finally {
-      btn.disabled = false;
-      btn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg> <span>Trace Search Route</span>`;
+      if (data.active_index === "ivf") {
+        const clusters = await fetch("/api/ivf/clusters", { cache: "no-store", signal: AbortSignal.timeout(20000) });
+        if (!clusters.ok) throw new Error("IVF clusters could not load. Try refreshing.");
+        const projected = await clusters.json();
+        if (request !== graphRequest) return;
+        if (projected.status !== "ready") {
+          graphState.textContent = "IVF clusters appear after vectors have been indexed.";
+          return;
+        }
+        ivfData = projected;
+        populateIVF();
+        graphState.hidden = true;
+        ivfPanel.hidden = false;
+        return;
+      }
+      if (!data.nodes?.length) {
+        graphState.textContent = "This HNSW graph is empty. Ingest documents to add vectors.";
+        return;
+      }
+      const selection = graphSelect.value;
+      hnswGraphData = data;
+      graphSelect.replaceChildren(new Option("Select a node", ""), ...data.nodes.map((node) =>
+        new Option(graphNodeLabel(node), node.id)));
+      if (data.nodes.some((node) => node.id === selection)) graphSelect.value = selection;
+      byId("hnsw-stats-row").textContent =
+        data.nodes.length + " sampled nodes · " + data.edges.length + " shown edges · " + data.num_layers + " layers";
+      hnswPanel.hidden = false;
+      graphState.hidden = true;
+      inspectGraphNode();
+    } catch (error) {
+      if (request !== graphRequest) return;
+      graphState.textContent = error instanceof TypeError ? "Could not connect to the index explorer. Try refreshing." : error.message;
     }
   }
 
-  function startTracePlayback() {
-    stopTracePlayback();
-    document.getElementById("btn-trace-playpause").textContent = "⏸ Pause";
-    traceTimer = setInterval(() => {
-      if (!hnswTraceData) return;
-      if (currentTraceStep < hnswTraceData.steps.length - 1) {
-        currentTraceStep++;
-        renderHNSWCanvas(hnswGraphData);
-      } else {
-        stopTracePlayback();
-      }
-    }, traceSpeed);
+  function populateIVF() {
+    const select = byId("ivf-cluster-select");
+    const previous = select.value;
+    select.replaceChildren(new Option("All clusters", ""), ...ivfData.clusters.map((cluster) =>
+      new Option("Cluster " + cluster.id + " · " + cluster.size + " vectors", String(cluster.id))));
+    if (ivfData.clusters.some((cluster) => String(cluster.id) === previous)) select.value = previous;
+    byId("ivf-count").textContent = ivfData.points.length + " / " + ivfData.vector_count + " vectors shown";
+    renderIVF();
   }
+
+  function renderIVF() {
+    const plot = byId("ivf-plot");
+    const selected = byId("ivf-cluster-select").value;
+    const rows = [...ivfData.points, ...ivfData.clusters];
+    const xs = rows.map((row) => row.x);
+    const ys = rows.map((row) => row.y);
+    const xMid = (Math.min(...xs) + Math.max(...xs)) / 2;
+    const yMid = (Math.min(...ys) + Math.max(...ys)) / 2;
+    const scale = Math.min(560 / Math.max(1e-6, Math.max(...xs) - Math.min(...xs)),
+      284 / Math.max(1e-6, Math.max(...ys) - Math.min(...ys)));
+    const position = (row) => [320 + (row.x - xMid) * scale, 180 - (row.y - yMid) * scale];
+    const svg = (tag, attributes) => {
+      const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+      for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+      return node;
+    };
+    plot.replaceChildren(
+      svg("path", { d: "M32 20V328H610", class: "plot-axis" }),
+      ...ivfData.points.map((point) => {
+        const [cx, cy] = position(point);
+        return svg("circle", { cx, cy, r: 3, fill: "hsl(" + (point.cluster * 67 + 148) % 360 + " 48% 55%)",
+          opacity: !selected || Number(selected) === point.cluster ? 0.82 : 0.12 });
+      }),
+      ...ivfData.clusters.map((cluster) => {
+        const [x, y] = position(cluster);
+        const marker = svg("path", { d: "M" + x + " " + (y - 6) + "l6 6-6 6-6-6z",
+          fill: "hsl(" + (cluster.id * 67 + 148) % 360 + " 55% 60%)",
+          class: "ivf-centroid", opacity: !selected || Number(selected) === cluster.id ? 1 : 0.24 });
+        const title = svg("title", {});
+        title.textContent = "Cluster " + cluster.id + " · " + cluster.size + " vectors";
+        marker.append(title);
+        marker.addEventListener("click", () => {
+          byId("ivf-cluster-select").value = String(cluster.id);
+          renderIVF();
+        });
+        return marker;
+      }),
+    );
+    const cluster = selected === "" ? undefined : ivfData.clusters.find((row) => row.id === Number(selected));
+    byId("ivf-detail").textContent = cluster
+      ? cluster.size + " indexed vectors. Centroid PC1 " + cluster.x.toFixed(3) + " · PC2 " + cluster.y.toFixed(3) + "."
+      : ivfData.clusters.length + " centroids · default nprobe " + ivfData.nprobe + ".";
+  }
+  byId("ivf-cluster-select").addEventListener("change", renderIVF);
+  byId("btn-refresh-hnsw").addEventListener("click", fetchAndRenderHNSWGraph);
 
   function stopTracePlayback() {
-    if (traceTimer) {
-      clearInterval(traceTimer);
-      traceTimer = null;
-    }
-    const playBtn = document.getElementById("btn-trace-playpause");
-    if (playBtn) playBtn.textContent = "▶ Play";
+    clearInterval(traceTimer);
+    traceTimer = undefined;
+    tracePlay.textContent = "Play";
   }
-
-  document.getElementById("btn-trace-playpause").addEventListener("click", () => {
-    if (traceTimer) {
+  function startTracePlayback() {
+    stopTracePlayback();
+    if (!traceSteps.length) return;
+    if (traceStep >= traceSteps.length - 1) traceStep = 0;
+    renderHNSWCanvas(hnswGraphData);
+    tracePlay.textContent = "Pause";
+    traceTimer = setInterval(() => {
+      traceStep += 1;
+      renderHNSWCanvas(hnswGraphData);
+      if (traceStep >= traceSteps.length - 1) stopTracePlayback();
+    }, Number(byId("hnsw-trace-speed").value));
+  }
+  tracePlay.addEventListener("click", () => traceTimer ? stopTracePlayback() : startTracePlayback());
+  byId("hnsw-trace-speed").addEventListener("change", () => { if (traceTimer) startTracePlayback(); });
+  for (const [id, offset] of [["btn-trace-prev", -1], ["btn-trace-next", 1]]) {
+    byId(id).addEventListener("click", () => {
       stopTracePlayback();
-    } else {
-      if (hnswTraceData && currentTraceStep >= hnswTraceData.steps.length - 1) {
-        currentTraceStep = 0;
-      }
-      startTracePlayback();
-    }
-  });
-
-  document.getElementById("btn-trace-next").addEventListener("click", () => {
-    stopTracePlayback();
-    if (hnswTraceData && currentTraceStep < hnswTraceData.steps.length - 1) {
-      currentTraceStep++;
+      traceStep = Math.max(0, Math.min(traceStep + offset, traceSteps.length - 1));
       renderHNSWCanvas(hnswGraphData);
-    }
-  });
-
-  document.getElementById("btn-trace-prev").addEventListener("click", () => {
+    });
+  }
+  byId("btn-trace-clear").addEventListener("click", () => {
     stopTracePlayback();
-    if (hnswTraceData && currentTraceStep > 0) {
-      currentTraceStep--;
-      renderHNSWCanvas(hnswGraphData);
-    }
-  });
-
-  document.getElementById("hnsw-trace-speed").addEventListener("change", (e) => {
-    traceSpeed = parseInt(e.target.value, 10);
-    if (traceTimer) {
-      startTracePlayback();
-    }
-  });
-
-  document.getElementById("btn-trace-clear").addEventListener("click", () => {
-    stopTracePlayback();
-    hnswTraceData = null;
-    currentTraceStep = -1;
-    document.getElementById("hnsw-playback-controls").style.display = "none";
-    document.getElementById("hnsw-telemetry-hud").style.display = "none";
+    traceSteps = [];
+    traceControls.style.display = "none";
+    traceHud.style.display = "none";
     renderHNSWCanvas(hnswGraphData);
   });
 
-  function renderHNSWCanvas(data) {
-    if (!data) return;
-    const canvas = document.getElementById("hnsw-canvas");
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    const width = canvas.width;
-    const height = canvas.height;
-
-    ctx.clearRect(0, 0, width, height);
-
-    const statsBanner = document.getElementById("hnsw-stats-row");
-    statsBanner.innerHTML = `
-      <span class="badge">Num Layers: ${data.num_layers || 1}</span>
-      <span class="badge">Max Level: ${data.max_level || 0}</span>
-      <span class="badge">Visualized Nodes: ${data.nodes?.length || 0}</span>
-      <span class="badge">Total Edges: ${data.edges?.length || 0}</span>
-      <span class="badge badge-engine">Entry Node: ${data.enter_node || "N/A"}</span>
-    `;
-
-    if (!data.nodes || data.nodes.length === 0) {
-      ctx.fillStyle = "#64748b";
-      ctx.font = "14px 'Plus Jakarta Sans'";
-      ctx.textAlign = "center";
-      ctx.fillText("No nodes in HNSW index. Click 'Seed Papers' in the top bar.", width / 2, height / 2);
-      return;
-    }
-
-    const layerCount = Math.max(data.num_layers, 2);
-    const topMargin = 60;
-    const bottomMargin = 70;
-    const availableHeight = height - topMargin - bottomMargin;
-    const layerSpacing = availableHeight / Math.max(layerCount - 1, 1);
-
-    const layerNodes = {};
-    for (let l = 0; l < layerCount; l++) {
-      layerNodes[l] = [];
-    }
-
-    data.nodes.forEach((node) => {
-      const lev = Math.min(node.max_level || 0, layerCount - 1);
-      layerNodes[lev].push(node);
-    });
-
-    const nodePositions = {};
-    for (let l = 0; l < layerCount; l++) {
-      const y = height - bottomMargin - l * layerSpacing;
-      const nodesAtL = layerNodes[l];
-      const count = nodesAtL.length;
-      
-      nodesAtL.forEach((node, idx) => {
-        const xSpan = width - 200;
-        const x = count === 1 ? width / 2 : 100 + (idx * xSpan) / (count - 1);
-        const yOffset = count > 6 ? (idx % 2 === 0 ? -10 : 10) : 0;
-        nodePositions[node.id] = {
-          x: x,
-          y: y + yOffset,
-          level: l,
-          id: node.id,
-          meta: node.meta,
-          title: node.meta?.title || node.meta?.source || node.id,
-        };
+  async function executeHNSWTrace() {
+    const query = byId("hnsw-query-input").value.trim();
+    const button = byId("btn-trace-hnsw");
+    if (!query || button.disabled) return;
+    const generation = graphRequest;
+    stopTracePlayback();
+    button.disabled = true;
+    button.textContent = "Tracing…";
+    try {
+      const response = await fetch("/api/hnsw/trace", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query, k: 5 }), signal: AbortSignal.timeout(30000),
       });
-    }
-
-    data.nodes.forEach((node, idx) => {
-      if (!nodePositions[node.id]) {
-        const xSpan = width - 200;
-        const x = 100 + (idx * xSpan) / Math.max(data.nodes.length - 1, 1);
-        nodePositions[node.id] = {
-          x: x,
-          y: height - bottomMargin,
-          level: 0,
-          id: node.id,
-          meta: node.meta,
-          title: node.meta?.title || node.meta?.source || node.id,
-        };
-      }
-    });
-
-    // Draw Layer Guide Planes
-    for (let l = 0; l < layerCount; l++) {
-      const y = height - bottomMargin - l * layerSpacing;
-      
-      const grad = ctx.createLinearGradient(40, y, width - 40, y);
-      grad.addColorStop(0, "rgba(0, 245, 155, 0.01)");
-      grad.addColorStop(0.5, l > 0 ? "rgba(251, 191, 36, 0.08)" : "rgba(0, 245, 155, 0.05)");
-      grad.addColorStop(1, "rgba(0, 245, 155, 0.01)");
-
-      ctx.fillStyle = grad;
-      ctx.fillRect(40, y - 22, width - 80, 44);
-
-      ctx.strokeStyle = l > 0 ? "rgba(251, 191, 36, 0.3)" : "rgba(0, 245, 155, 0.2)";
-      ctx.lineWidth = 1;
-      ctx.setLineDash([5, 5]);
-      ctx.beginPath();
-      ctx.moveTo(40, y);
-      ctx.lineTo(width - 40, y);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      ctx.fillStyle = l > 0 ? "#fbbf24" : "#00f59b";
-      ctx.font = "bold 10px 'JetBrains Mono'";
-      ctx.textAlign = "left";
-      const layerLabel = l === 0
-        ? "Layer 0 (Base Graph)"
-        : (l === data.max_level ? `Layer ${l} (Top Express Skip)` : `Layer ${l} (Express Skip)`);
-      ctx.fillText(layerLabel, 44, y - 8);
-    }
-
-    // Draw Base Edges
-    if (data.edges) {
-      data.edges.forEach((edge) => {
-        const p1 = nodePositions[edge.source];
-        const p2 = nodePositions[edge.target];
-        if (p1 && p2) {
-          ctx.beginPath();
-          ctx.moveTo(p1.x, p1.y);
-
-          if (p1.level === p2.level) {
-            const midX = (p1.x + p2.x) / 2;
-            const midY = (p1.y + p2.y) / 2 - (Math.abs(p1.x - p2.x) > 150 ? 15 : 0);
-            ctx.quadraticCurveTo(midX, midY, p2.x, p2.y);
-            ctx.strokeStyle = edge.level > 0 ? "rgba(251, 191, 36, 0.4)" : "rgba(0, 245, 155, 0.2)";
-            ctx.lineWidth = edge.level > 0 ? 1.4 : 1.0;
-          } else {
-            const cx = (p1.x + p2.x) / 2 + 15;
-            const cy = (p1.y + p2.y) / 2;
-            ctx.quadraticCurveTo(cx, cy, p2.x, p2.y);
-            ctx.strokeStyle = "rgba(244, 63, 94, 0.35)";
-            ctx.lineWidth = 1.2;
-          }
-          ctx.stroke();
-        }
-      });
-    }
-
-    // Draw Traversed Laser Hops if Trace is Active
-    if (hnswTraceData && currentTraceStep >= 0) {
-      const steps = hnswTraceData.steps;
-      for (let s = 0; s <= currentTraceStep && s < steps.length; s++) {
-        const step = steps[s];
-        if (step.from_node && step.to_node) {
-          const fromPos = nodePositions[step.from_node];
-          const toPos = nodePositions[step.to_node];
-          if (fromPos && toPos) {
-            ctx.beginPath();
-            ctx.moveTo(fromPos.x, fromPos.y);
-            ctx.lineTo(toPos.x, toPos.y);
-
-            // Glowing neon laser line
-            ctx.strokeStyle = "#00f59b";
-            ctx.shadowColor = "#00f59b";
-            ctx.shadowBlur = 12;
-            ctx.lineWidth = s === currentTraceStep ? 3.5 : 2.2;
-            ctx.stroke();
-            ctx.shadowBlur = 0;
-          }
-        }
-      }
-
-      // Update Telemetry HUD
-      const activeStep = steps[currentTraceStep];
-      if (activeStep) {
-        document.getElementById("hud-layer").textContent = `Layer: ${activeStep.layer}`;
-        document.getElementById("hud-node").textContent = `Current Node: ${activeStep.to_node}`;
-        document.getElementById("hud-dist").textContent = `Dist: ${activeStep.distance.toFixed(3)}`;
-        document.getElementById("hud-desc").textContent = activeStep.description;
-        document.getElementById("hnsw-step-label").textContent = `Step ${currentTraceStep + 1} / ${steps.length}`;
-      }
-    }
-
-    // Draw Nodes
-    data.nodes.forEach((node) => {
-      const pos = nodePositions[node.id];
-      if (!pos) return;
-
-      const isEnterNode = node.id === data.enter_node;
-      const isCurrentTraceTarget = (
-        hnswTraceData &&
-        currentTraceStep >= 0 &&
-        hnswTraceData.steps[currentTraceStep]?.to_node === node.id
-      );
-
-      const radius = isCurrentTraceTarget ? 11 : (isEnterNode ? 9 : (pos.level > 0 ? 7 : 5.5));
-
-      ctx.beginPath();
-      ctx.arc(pos.x, pos.y, radius, 0, Math.PI * 2);
-
-      if (isCurrentTraceTarget) {
-        ctx.fillStyle = "#00f59b";
-        ctx.shadowColor = "#00f59b";
-        ctx.shadowBlur = 20;
-      } else if (isEnterNode) {
-        ctx.fillStyle = "#f43f5e";
-        ctx.shadowColor = "#f43f5e";
-        ctx.shadowBlur = 12;
-      } else if (pos.level > 0) {
-        ctx.fillStyle = "#fbbf24";
-        ctx.shadowColor = "#fbbf24";
-        ctx.shadowBlur = 8;
-      } else {
-        ctx.fillStyle = "#00f59b";
-        ctx.shadowColor = "#00f59b";
-        ctx.shadowBlur = 5;
-      }
-
-      ctx.fill();
-      ctx.shadowBlur = 0;
-
-      ctx.strokeStyle = isCurrentTraceTarget ? "#08090b" : "#ffffff";
-      ctx.lineWidth = isCurrentTraceTarget ? 3 : 1.5;
-      ctx.stroke();
-
-      // Outer animated ring for current target
-      if (isCurrentTraceTarget) {
-        ctx.beginPath();
-        ctx.arc(pos.x, pos.y, radius + 6, 0, Math.PI * 2);
-        ctx.strokeStyle = "rgba(0, 245, 155, 0.7)";
-        ctx.lineWidth = 2;
-        ctx.stroke();
-      }
-
-      ctx.fillStyle = isCurrentTraceTarget ? "#00f59b" : "#94a3b8";
-      ctx.font = isCurrentTraceTarget ? "bold 11px 'Plus Jakarta Sans'" : "10px 'Plus Jakarta Sans'";
-      ctx.textAlign = "center";
-      const label = pos.title.length > 16 ? pos.title.substring(0, 14) + ".." : pos.title;
-      ctx.fillText(label, pos.x, pos.y + radius + 12);
-    });
-
-    // Hover tooltip listener
-    if (!canvas._hasHoverListener) {
-      canvas._hasHoverListener = true;
-      let hoveredNodeId = null;
-
-      canvas.addEventListener("mousemove", (e) => {
-        const rect = canvas.getBoundingClientRect();
-        const scaleX = canvas.width / rect.width;
-        const scaleY = canvas.height / rect.height;
-        const mouseX = (e.clientX - rect.left) * scaleX;
-        const mouseY = (e.clientY - rect.top) * scaleY;
-
-        let found = null;
-        Object.values(nodePositions).forEach((p) => {
-          const dx = p.x - mouseX;
-          const dy = p.y - mouseY;
-          if (Math.sqrt(dx * dx + dy * dy) < 16) {
-            found = p;
-          }
-        });
-
-        if (found && hoveredNodeId !== found.id) {
-          hoveredNodeId = found.id;
-          canvas.style.cursor = "pointer";
-          canvas.title = `${found.title}\nID: ${found.id}\nLevel: ${found.level}`;
-        } else if (!found && hoveredNodeId) {
-          hoveredNodeId = null;
-          canvas.style.cursor = "default";
-          canvas.title = "";
-        }
-      });
+      if (!response.ok) throw new Error("The engine could not trace this query.");
+      const data = await response.json();
+      if (generation !== graphRequest || activeTab !== "hnsw-visualizer") return;
+      if (!data.steps?.length) throw new Error("The engine returned no traversal steps.");
+      traceSteps = data.steps;
+      traceStep = 0;
+      traceControls.style.display = "flex";
+      traceHud.style.display = "flex";
+      renderHNSWCanvas(hnswGraphData);
+      if (!reducedMotion.matches && traceSteps.length > 1) startTracePlayback();
+    } catch (error) {
+      if (generation === graphRequest) showToast(error.message);
+    } finally {
+      button.disabled = false;
+      button.textContent = "Trace route";
     }
   }
+  byId("btn-trace-hnsw").addEventListener("click", executeHNSWTrace);
+  byId("hnsw-query-input").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") executeHNSWTrace();
+  });
+
+  function graphNodeLabel(node) {
+    const title = node.meta?.title || node.meta?.metadata?.title;
+    const chunk = node.id.match(/_sent_(\d+)$/);
+    return title ? title + (chunk ? " · Chunk " + (Number(chunk[1]) + 1) : "") : node.id;
+  }
+
+  function inspectGraphNode() {
+    const id = graphSelect.value;
+    const node = hnswGraphData?.nodes.find((candidate) => candidate.id === id);
+    if (!node) {
+      graphDetail.textContent = "Select a node to inspect its neighbors in the sampled graph.";
+    } else {
+      const neighbors = new Set(hnswGraphData.edges.filter((edge) => edge.source === id || edge.target === id)
+        .map((edge) => edge.source === id ? edge.target : edge.source));
+      graphDetail.textContent = graphNodeLabel(node) + " · highest layer " + node.max_level + " · " +
+        neighbors.size + " visible neighbors. Connected nodes are highlighted in the graph.";
+    }
+    renderHNSWCanvas(hnswGraphData);
+  }
+  graphSelect.addEventListener("change", inspectGraphNode);
+
+  function renderHNSWCanvas(data) {
+    if (!data?.nodes?.length) return;
+    const ctx = graphCanvas.getContext("2d");
+    const { width, height } = graphCanvas;
+    const light = document.documentElement.dataset.theme === "light";
+    const selected = graphSelect.value;
+    const adjacent = new Set(data.edges.filter((edge) => edge.source === selected || edge.target === selected)
+      .map((edge) => edge.source === selected ? edge.target : edge.source));
+    const layerCount = Math.max(1, data.num_layers);
+    const layerHeight = (height - 104) / layerCount;
+    const positions = [];
+    graphPositions = [];
+    ctx.clearRect(0, 0, width, height);
+    ctx.save();
+    ctx.translate(width / 2 + graphPan.x, height / 2 + graphPan.y);
+    ctx.scale(graphScale, graphScale);
+    ctx.translate(-width / 2, -height / 2);
+    for (let level = 0; level < layerCount; level++) {
+      const y = height - 52 - (level + 0.5) * layerHeight;
+      const nodes = data.nodes.filter((node) => node.max_level >= level);
+      const layer = new Map();
+      positions.push(layer);
+      ctx.fillStyle = light ? "#e8e8ea" : "#161618";
+      ctx.fillRect(36, y - 21, width - 72, 42);
+      ctx.fillStyle = light ? "#4b4b54" : "#a1a1aa";
+      ctx.font = "12px monospace";
+      ctx.fillText("L" + level, 44, y + 4);
+      nodes.forEach((node, i) => {
+        const x = 86 + (i + 0.5) * (width - 140) / nodes.length;
+        const point = { x, y: y + (nodes.length > 8 ? (i % 2 - 0.5) * 14 : 0), id: node.id, title: graphNodeLabel(node) };
+        layer.set(node.id, point);
+        graphPositions.push(point);
+      });
+    }
+    function line(a, b, color, thickness, curve = false) {
+      if (!a || !b) return;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      if (curve) ctx.quadraticCurveTo((a.x + b.x) / 2, Math.min(a.y, b.y) - 20, b.x, b.y);
+      else ctx.lineTo(b.x, b.y);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = thickness;
+      ctx.stroke();
+    }
+    for (const edge of data.edges) {
+      const layer = positions[edge.level];
+      const highlight = selected && (edge.source === selected || edge.target === selected);
+      line(layer?.get(edge.source), layer?.get(edge.target), highlight ? "#34d399" : (light ? "#a0a0a8" : "#44454b"), highlight ? 2 : 0.8, true);
+    }
+
+    const step = traceSteps[traceStep];
+    if (step) {
+      for (const hop of traceSteps.slice(0, traceStep + 1)) {
+        const layer = positions[hop.layer];
+        line(layer?.get(hop.from_node), layer?.get(hop.to_node), "#34d399", hop === step ? 3 : 1.6);
+      }
+      const visible = positions[step.layer]?.has(step.to_node);
+      byId("hud-layer").textContent = "Layer " + step.layer;
+      byId("hud-node").textContent = step.to_node || "—";
+      byId("hud-dist").textContent = Number.isFinite(step.distance) ? "Distance " + step.distance.toFixed(3) : "";
+      byId("hud-desc").textContent = step.description + (visible ? "" : " · Outside the displayed sample");
+      byId("hnsw-step-label").textContent = "Step " + (traceStep + 1) + " / " + traceSteps.length;
+    }
+    positions.forEach((layer, level) => {
+      for (const point of layer.values()) {
+        const active = (step?.layer === level && step.to_node === point.id) || point.id === selected;
+        const entry = point.id === data.enter_node && level === data.max_level;
+        ctx.fillStyle = active ? (light ? "#087a56" : "#34d399") :
+          entry ? "#d7a854" : adjacent.has(point.id) ? (light ? "#24755c" : "#76bca7") : (light ? "#696974" : "#a1a1aa");
+        ctx.beginPath();
+        ctx.arc(point.x, point.y, active ? 6 : entry ? 5 : 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
+    ctx.restore();
+  }
+
+  function zoomGraph(multiplier) {
+    graphScale = Math.max(0.75, Math.min(5, graphScale * multiplier));
+    renderHNSWCanvas(hnswGraphData);
+  }
+  byId("graph-zoom-in").addEventListener("click", () => zoomGraph(1.35));
+  byId("graph-zoom-out").addEventListener("click", () => zoomGraph(1 / 1.35));
+  byId("graph-reset").addEventListener("click", () => {
+    graphScale = 1;
+    graphPan = { x: 0, y: 0 };
+    renderHNSWCanvas(hnswGraphData);
+  });
+  function canvasPoint(event) {
+    const bounds = graphCanvas.getBoundingClientRect();
+    return {
+      x: (event.clientX - bounds.left) * graphCanvas.width / bounds.width,
+      y: (event.clientY - bounds.top) * graphCanvas.height / bounds.height,
+    };
+  }
+  function nodeAt(pointer) {
+    const mx = graphCanvas.width / 2;
+    const my = graphCanvas.height / 2;
+    return graphPositions.find((point) => Math.hypot(pointer.x - ((point.x - mx) * graphScale + mx + graphPan.x),
+      pointer.y - ((point.y - my) * graphScale + my + graphPan.y)) < 11);
+  }
+  graphCanvas.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    const point = canvasPoint(event);
+    drag = { start: point, previous: point, moved: false };
+    graphCanvas.setPointerCapture(event.pointerId);
+  });
+  graphCanvas.addEventListener("pointermove", (event) => {
+    const point = canvasPoint(event);
+    if (drag) {
+      drag.moved ||= Math.hypot(point.x - drag.start.x, point.y - drag.start.y) > 8;
+      if (drag.moved) {
+        graphPan.x += point.x - drag.previous.x;
+        graphPan.y += point.y - drag.previous.y;
+        renderHNSWCanvas(hnswGraphData);
+      }
+      drag.previous = point;
+    } else {
+      graphCanvas.title = nodeAt(point)?.title || "";
+    }
+  });
+  graphCanvas.addEventListener("pointerup", (event) => {
+    if (drag && !drag.moved) {
+      const point = nodeAt(canvasPoint(event));
+      if (point) {
+        graphSelect.value = point.id;
+        inspectGraphNode();
+      }
+    }
+    drag = undefined;
+  });
+  graphCanvas.addEventListener("pointercancel", () => { drag = undefined; });
+  graphCanvas.addEventListener("keydown", (event) => {
+    const movement = { ArrowLeft: [36, 0], ArrowRight: [-36, 0], ArrowUp: [0, 36], ArrowDown: [0, -36] }[event.key];
+    if (!movement) return;
+    event.preventDefault();
+    graphPan.x += movement[0];
+    graphPan.y += movement[1];
+    renderHNSWCanvas(hnswGraphData);
+  });
 
   // =========================================================================
   // Tab 4: 2D Semantic Embedding Space Projector Logic
@@ -1001,27 +913,38 @@ document.addEventListener("DOMContentLoaded", () => {
   let dragStartProj = { x: 0, y: 0 };
   let hoveredPointProj = null;
   let activeClusterFilterProj = null;
-  let projAnimFrame = null;
-  let queryPulsePhase = 0;
 
   async function fetchAndRenderProjector() {
+    const notice = byId("proj-load-state");
+    notice.hidden = false;
+    notice.textContent = "Computing the embedding projection…";
+    byId("btn-project-query").disabled = true;
     try {
       const res = await fetch(`/api/visualization/embedding-space?t=${Date.now()}`);
+      if (!res.ok) throw new Error("The embedding projection could not load.");
       const data = await res.json();
       projData = data;
+      projQueryData = null;
+      byId("proj-load-state").hidden = true;
+      byId("btn-clear-proj-query").hidden = true;
+      byId("btn-project-query").disabled = !data.total_points;
 
       // Update Telemetry Pills
-      if (data.explained_variance) {
-        document.getElementById("proj-badge-variance").textContent =
-          `PCA Variance: PC1 ${data.explained_variance[0]}% | PC2 ${data.explained_variance[1]}%`;
-      }
+      const projection = {
+        pca: () => "2D PCA · PC1 " + data.explained_variance[0] + "% · PC2 " + data.explained_variance[1] + "%",
+        random_orthogonal: () => "2D random orthogonal projection",
+        centered_single_vector: () => "Single centered vector",
+        unavailable: () => "No vectors to project",
+      };
+      byId("proj-badge-variance").textContent = projection[data.projection]?.() || "Projection unavailable";
       document.getElementById("proj-badge-count").textContent = `Vectors: ${data.total_points || 0}`;
 
       // Populate Legend Bar
       const legendContainer = document.getElementById("proj-legend-list");
       legendContainer.innerHTML = "";
 
-      const allPill = document.createElement("div");
+      const allPill = document.createElement("button");
+      allPill.type = "button";
       allPill.className = `legend-pill ${activeClusterFilterProj === null ? "active" : ""}`;
       allPill.innerHTML = `<span>All Clusters</span> <span class="legend-pill-count">${data.total_points || 0}</span>`;
       allPill.addEventListener("click", () => {
@@ -1033,11 +956,12 @@ document.addEventListener("DOMContentLoaded", () => {
       legendContainer.appendChild(allPill);
 
       (data.clusters || []).forEach((c) => {
-        const pill = document.createElement("div");
+        const pill = document.createElement("button");
+        pill.type = "button";
         pill.className = `legend-pill ${activeClusterFilterProj === c.name ? "active" : ""}`;
         pill.innerHTML = `
           <span class="legend-dot-proj" style="background:${c.color}; color:${c.color};"></span>
-          <span>${c.name}</span>
+          <span>${escapeHtml(c.name)}</span>
           <span class="legend-pill-count">${c.count}</span>
         `;
         pill.addEventListener("click", () => {
@@ -1056,22 +980,9 @@ document.addEventListener("DOMContentLoaded", () => {
       });
 
       renderProjectorCanvas();
-      startProjectorAnimation();
     } catch (e) {
-      console.warn("Projector fetch error:", e);
+      notice.textContent = "Could not load the embedding projection. Recalculate to try again.";
     }
-  }
-
-  function startProjectorAnimation() {
-    if (projAnimFrame) cancelAnimationFrame(projAnimFrame);
-    function loop() {
-      queryPulsePhase = (queryPulsePhase + 0.05) % (Math.PI * 2);
-      if (projQueryData) {
-        renderProjectorCanvas();
-      }
-      projAnimFrame = requestAnimationFrame(loop);
-    }
-    projAnimFrame = requestAnimationFrame(loop);
   }
 
   function renderProjectorCanvas() {
@@ -1197,16 +1108,15 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     });
 
-    // 5. Draw Animated Query Beacon Star
+    // Draw the projected query.
     if (projQueryData) {
       const qx = projQueryData.query_2d.x;
       const qy = projQueryData.query_2d.y;
 
-      // Pulsing outer ripple rings
-      const pulseSize = (14 + Math.sin(queryPulsePhase) * 6) / projZoom;
+      const markerSize = 13 / projZoom;
       ctx.beginPath();
-      ctx.arc(qx, qy, pulseSize, 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(0, 245, 155, ${0.4 + Math.cos(queryPulsePhase) * 0.3})`;
+      ctx.arc(qx, qy, markerSize, 0, Math.PI * 2);
+      ctx.strokeStyle = "#34d399";
       ctx.lineWidth = 2 / projZoom;
       ctx.stroke();
 
@@ -1214,17 +1124,15 @@ document.addEventListener("DOMContentLoaded", () => {
       ctx.beginPath();
       ctx.arc(qx, qy, 8 / projZoom, 0, Math.PI * 2);
       ctx.fillStyle = "#ffffff";
-      ctx.shadowColor = "#00f59b";
-      ctx.shadowBlur = 18;
       ctx.fill();
       ctx.shadowBlur = 0;
 
       // Query Beacon Tag
       ctx.fillStyle = "#00f59b";
-      ctx.font = `bold ${11 / projZoom}px 'Plus Jakarta Sans'`;
+      ctx.font = `bold ${11 / projZoom}px Inter`;
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
-      ctx.fillText(`Query: "${projQueryData.query.substring(0, 22)}..."`, qx, qy + (pulseSize + 4 / projZoom));
+      ctx.fillText(`Query: "${projQueryData.query.substring(0, 22)}..."`, qx, qy + (markerSize + 4 / projZoom));
     }
 
     ctx.restore();
@@ -1241,11 +1149,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
   async function executeProjectQuery() {
     const q = document.getElementById("proj-query-input").value.trim();
-    if (!q) return;
-
     const btn = document.getElementById("btn-project-query");
+    if (!q || btn.disabled) return;
     btn.disabled = true;
-    btn.innerHTML = `<span>Projecting...</span>`;
+    btn.textContent = "Projecting…";
 
     try {
       const res = await fetch("/api/visualization/project-query", {
@@ -1253,27 +1160,27 @@ document.addEventListener("DOMContentLoaded", () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ query: q, k: 5 }),
       });
+      if (!res.ok) throw new Error("The engine could not project this query. Try again.");
       const data = await res.json();
       projQueryData = data;
-      document.getElementById("btn-clear-proj-query").style.display = "inline-flex";
+      byId("btn-clear-proj-query").hidden = false;
 
       // Smoothly pan towards query coordinates
       projPan.x = -data.query_2d.x * projZoom;
       projPan.y = -data.query_2d.y * projZoom;
       renderProjectorCanvas();
     } catch (err) {
-      console.error("Query projection error:", err);
-      alert("Failed to project query: " + err.message);
+      showToast(err.message);
     } finally {
       btn.disabled = false;
-      btn.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><line x1="12" y1="2" x2="12" y2="6"></line><line x1="12" y1="18" x2="12" y2="22"></line><line x1="4.93" y1="4.93" x2="7.76" y2="7.76"></line><line x1="16.24" y1="16.24" x2="19.07" y2="19.07"></line></svg> <span>Project & Find Top-K</span>`;
+      btn.textContent = "Project query";
     }
   }
 
   // Clear query button
   document.getElementById("btn-clear-proj-query")?.addEventListener("click", () => {
     projQueryData = null;
-    document.getElementById("btn-clear-proj-query").style.display = "none";
+    byId("btn-clear-proj-query").hidden = true;
     document.getElementById("proj-query-input").value = "";
     renderProjectorCanvas();
   });
@@ -1478,7 +1385,7 @@ BM25 is a probabilistic ranking function based on term frequencies and document 
           .join("");
       });
     } catch (err) {
-      alert(`Chunking comparison error: ${err.message}`);
+      showToast("Chunking comparison failed. " + err.message);
     } finally {
       btn.disabled = false;
     }
@@ -1487,97 +1394,172 @@ BM25 is a probabilistic ranking function based on term frequencies and document 
   // =========================================================================
   // Tab 5: Quantization Lab
   // =========================================================================
-  document.getElementById("btn-run-int8").addEventListener("click", async () => {
-    const btn = document.getElementById("btn-run-int8");
-    btn.disabled = true;
-    try {
-      const res = await fetch("/api/quantization/run", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: "int8_scalar" }),
-      });
-      const d = await res.json();
-      document.getElementById("int8-metrics-box").innerHTML = `
-        <div class="metric-row"><span>Compression:</span> <strong>${d.compression_ratio}x</strong></div>
-        <div class="metric-row"><span>Raw Size:</span> <strong>${d.original_bytes_per_vec}B &rarr; ${d.quantized_bytes_per_vec}B</strong></div>
-        <div class="metric-row"><span>Recon MSE:</span> <strong>${d.reconstruction_mse.toFixed(6)}</strong></div>
-      `;
-    } finally {
-      btn.disabled = false;
-    }
-  });
+  const quantInspector = byId("quant-inspector");
+  const quantSelect = byId("quant-subvector");
+  const quantStrip = byId("quant-partitions");
+  let quantPreview;
 
-  document.getElementById("btn-run-pq").addEventListener("click", async () => {
-    const btn = document.getElementById("btn-run-pq");
-    const mVal = parseInt(document.getElementById("pq-m-select").value, 10);
-    btn.disabled = true;
-    try {
-      const res = await fetch("/api/quantization/run", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: "product_quantization", num_subvectors: mVal }),
+  function renderSubvector() {
+    const m = Number(quantSelect.value);
+    const { subvector_dimensions: dim, codes, original, selected_centroids: centroids, reconstructed } = quantPreview;
+    const format = (array) => array.map((value) => value.toFixed(4)).join(", ");
+    for (const [key, value] of Object.entries({
+      "quant-code": String(codes[m]),
+      "quant-range": (m * dim + 1) + "–" + ((m + 1) * dim),
+      "quant-original": format(original[m]),
+      "quant-centroid": format(centroids[m]),
+      "quant-reconstruction": format(reconstructed[m]),
+    })) byId(key).textContent = value;
+    [...quantStrip.children].forEach((button, index) => button.setAttribute("aria-pressed", String(index === m)));
+  }
+  quantSelect.addEventListener("change", renderSubvector);
+
+  function renderQuantPreview(preview) {
+    if (!preview) return;
+    quantPreview = preview;
+    quantSelect.replaceChildren(...preview.codes.map((_, i) => new Option("Subvector " + (i + 1), String(i))));
+    quantStrip.replaceChildren(...preview.codes.map((_, i) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.title = "Subvector " + (i + 1);
+      button.setAttribute("aria-label", button.title);
+      button.addEventListener("click", () => {
+        quantSelect.value = String(i);
+        renderSubvector();
       });
-      const d = await res.json();
-      document.getElementById("pq-metrics-box").innerHTML = `
-        <div class="metric-row"><span>Sub-spaces (M):</span> <strong>${d.M}</strong></div>
-        <div class="metric-row"><span>Compression:</span> <strong>${d.compression_ratio.toFixed(1)}x</strong></div>
-        <div class="metric-row"><span>Vector Size:</span> <strong>${d.original_bytes_per_vec}B &rarr; ${d.quantized_bytes_per_vec}B</strong></div>
-        <div class="metric-row"><span>Recon MSE:</span> <strong>${d.reconstruction_mse.toFixed(6)}</strong></div>
-      `;
+      return button;
+    }));
+    byId("quant-summary").textContent = preview.codes.length + " subvectors · " + preview.subvector_dimensions +
+      " dimensions each · " + preview.centroids_per_subvector + " centroids per codebook";
+    quantInspector.hidden = false;
+    renderSubvector();
+  }
+
+  async function runQuantization(product) {
+    const button = byId(product ? "btn-run-pq" : "btn-run-int8");
+    const metrics = byId(product ? "pq-metrics-box" : "int8-metrics-box");
+    button.disabled = true;
+    metrics.textContent = product ? "Training codebooks…" : "Quantizing vectors…";
+    if (product) quantInspector.hidden = true;
+    try {
+      const body = product ? { type: "product_quantization", num_subvectors: Number(byId("pq-m-select").value), include_preview: true } :
+        { type: "int8_scalar" };
+      const response = await fetch("/api/quantization/run", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body), signal: AbortSignal.timeout(120000),
+      });
+      if (!response.ok) throw new Error("Quantization failed. Check the index and retry.");
+      const data = await response.json();
+      if (data.status === "empty") {
+        metrics.textContent = "Add vectors to run the experiment.";
+        return;
+      }
+      metrics.replaceChildren();
+      const values = [
+        ["Compression ratio", data.compression_ratio.toFixed(1) + "×"],
+        ["Storage per vector", data.original_bytes_per_vec + " B → " + data.quantized_bytes_per_vec + " B"],
+        ["Reconstruction MSE", data.reconstruction_mse.toExponential(3)],
+      ];
+      for (const [label, value] of values) {
+        const row = document.createElement("div");
+        row.className = "metric-row";
+        row.append(document.createTextNode(label));
+        const metric = document.createElement("strong");
+        metric.textContent = value;
+        row.append(metric);
+        metrics.append(row);
+      }
+      renderQuantPreview(data.preview);
+      refreshSystemStatus();
+    } catch (error) {
+      metrics.textContent = error.name === "TimeoutError" ? "The experiment timed out. Try again." : error.message;
     } finally {
-      btn.disabled = false;
+      button.disabled = false;
     }
-  });
+  }
+
+  byId("btn-run-int8").addEventListener("click", () => runQuantization(false));
+  byId("btn-run-pq").addEventListener("click", () => runQuantization(true));
 
   // =========================================================================
   // Tab 6: Benchmarks & IR Evaluation
   // =========================================================================
-  document.getElementById("btn-run-benchmark").addEventListener("click", async () => {
-    const btn = document.getElementById("btn-run-benchmark");
-    const container = document.getElementById("benchmark-results-container");
-    btn.disabled = true;
-    container.innerHTML = `<p class="empty-hint">Running 50 queries across Flat, IVF, HNSW, and FAISS...</p>`;
+  function renderBenchmarkChart(config, results) {
+    const axis = "recall@" + config.k;
+    const xMax = Math.max(0.001, ...results.map((row) => row.latency_ms)) * 1.12;
+    const ticks = [];
+    for (let i = 0; i <= 4; i++) {
+      const y = 170 - i * 37;
+      const x = 85 + i * 135;
+      ticks.push(
+        '<path class="plot-axis" d="M85 ' + y + 'H625"/>',
+        '<text x="73" y="' + (y + 4) + '" text-anchor="end">' + (i * 25) + '%</text>',
+        '<text x="' + x + '" y="191" text-anchor="middle">' + (i * xMax / 4).toFixed(xMax < 1 ? 3 : 2) + '</text>',
+      );
+    }
+    const points = results.map((row) => {
+      const x = 85 + row.latency_ms / xMax * 540;
+      const y = 170 - row[axis] * 148;
+      const label = row.name + " · " + row.latency_ms + " ms · " + (row[axis] * 100).toFixed(1) + "%";
+      const family = row.name.includes("HNSW") ? "hnsw" : row.name.includes("IVF") ? "ivf" : "flat";
+      return '<circle class="bench-' + family + '" cx="' + x + '" cy="' + y + '" r="6.5" tabindex="0" aria-label="' + escapeHtml(label) +
+        '"><title>' + escapeHtml(label) + '</title></circle>';
+    });
+    return '<figure class="bench-plot-frame"><svg id="benchmark-plot" viewBox="0 0 660 225" role="group" aria-label="Measured recall versus mean query latency">' +
+      ticks.join("") + '<path class="plot-axis" d="M85 22V170H625"/><text x="355" y="211" text-anchor="middle">Mean query latency (ms)</text>' +
+      '<text x="22" y="96" text-anchor="middle" transform="rotate(-90 22 96)">Recall@' + config.k + '</text>' +
+      points.join("") + '</svg><div class="bench-legend" aria-label="Chart legend"><span class="bench-flat">Flat</span>' +
+      '<span class="bench-ivf">IVF</span><span class="bench-hnsw">HNSW</span></div>' +
+      '<figcaption class="bench-chart-note" id="bench-point-label" aria-live="polite">Focus or hover on a point to inspect a run.</figcaption></figure>';
+  }
 
+  function benchmarkTable(results, k, group, individual = false) {
+    const timing = individual ? ["p50_ms", "p95_ms", "p99_ms", "build_ms"] : [];
+    const extraCells = (row) => timing.map((key) => "<td>" + (row[key] ?? "—") + "</td>").join("");
+    const extraHeaders = individual ? ["P50", "P95", "P99", "Build"].map((name) => '<th scope="col">' + name + ' (ms)</th>').join("") : "";
+    const rows = results.map((row) => '<tr><td>' + escapeHtml(row.name) + '</td><td>' + row.latency_ms +
+      '</td>' + extraCells(row) + '<td>' + row.qps + '</td><td>' + (row["recall@1"] * 100).toFixed(1) +
+      '%</td><td>' + (row["recall@" + k] * 100).toFixed(1) + '%</td></tr>');
+    return '<div class="benchmark-table-region" role="region" tabindex="0" aria-label="' + group + '">' +
+      '<table class="benchmark-table"><thead><tr><th scope="col">Index</th><th scope="col">Mean (ms)</th>' + extraHeaders + '<th scope="col">QPS</th>' +
+      '<th scope="col">Recall@1</th><th scope="col">Recall@' + k + '</th></tr></thead><tbody>' + rows.join("") + '</tbody></table></div>';
+  }
+
+  byId("btn-run-benchmark").addEventListener("click", async () => {
+    const button = byId("btn-run-benchmark");
+    const container = byId("benchmark-results-container");
+    button.disabled = true;
+    container.innerHTML = '<p class="search-state is-loading">Building test indexes and measuring queries…</p>';
     try {
-      const res = await fetch("/api/benchmark/run", { method: "POST" });
-      const data = await res.json();
-
-      let tableHtml = `
-        <table class="benchmark-table">
-          <thead>
-            <tr>
-              <th>Index Algorithm</th>
-              <th>Type</th>
-              <th>Latency (ms)</th>
-              <th>QPS</th>
-              <th>Recall@1</th>
-              <th>Recall@10</th>
-              <th>Speedup</th>
-            </tr>
-          </thead>
-          <tbody>
-      `;
-
-      Object.values(data.results).forEach((r) => {
-        tableHtml += `
-          <tr>
-            <td><strong>${r.name}</strong></td>
-            <td><span class="badge">${r.type}</span></td>
-            <td>${r.latency_ms}ms</td>
-            <td>${r.qps}</td>
-            <td>${(r["recall@1"] * 100).toFixed(1)}%</td>
-            <td>${(r["recall@10"] * 100).toFixed(1)}%</td>
-            <td><strong style="color: var(--brand-emerald);">${r.speedup}x</strong></td>
-          </tr>
-        `;
-      });
-
-      tableHtml += `</tbody></table>`;
-      container.innerHTML = tableHtml;
-    } catch (err) {
-      container.innerHTML = `<p style="color: var(--brand-rose);">Benchmark error: ${escapeHtml(err.message)}</p>`;
+      const response = await fetch("/api/benchmark/run", { method: "POST", signal: AbortSignal.timeout(120000) });
+      if (!response.ok) throw new Error("The index benchmark could not finish. Try again.");
+      const { dataset_info: config, results } = await response.json();
+      const single = Object.entries(results).filter(([key]) => !key.startsWith("faiss_")).map(([, row]) => row);
+      const batch = Object.entries(results).filter(([key]) => key.startsWith("faiss_")).map(([, row]) => row);
+      container.innerHTML = '<p class="bench-info">' + config.num_vectors.toLocaleString() + ' synthetic vectors · ' +
+        config.num_queries.toLocaleString() + ' queries · ' + config.dimension + ' dimensions · Top ' + config.k + '</p>' +
+        renderBenchmarkChart(config, single) + benchmarkTable(single, config.k, "Individual-query benchmark", true) +
+        '<p class="bench-chart-note">Each index is built once. Search settings for the same index share its build time.</p>' +
+        (batch.length ? '<h4 class="bench-subheading">FAISS batch reference</h4>' +
+          '<p class="bench-chart-note">FAISS runs one batch. Mean latency is the batch time divided by the number of queries.</p>' +
+          benchmarkTable(batch, config.k, "FAISS batch reference") : '<p class="bench-chart-note">Optional FAISS reference is unavailable in this run.</p>');
+      for (const point of container.querySelectorAll("#benchmark-plot circle")) {
+        const showDetail = () => { byId("bench-point-label").textContent = point.getAttribute("aria-label"); };
+        point.addEventListener("focus", showDetail);
+        point.addEventListener("pointerenter", showDetail);
+      }
+      const approximate = single.filter((row) => row.type === "approximate");
+      if (approximate.length) {
+        const best = Math.max(...approximate.map((row) => row["recall@" + config.k]));
+        document.dispatchEvent(new CustomEvent("vectorcore:activity", { detail: {
+          label: "Best approximate Recall@" + config.k,
+          value: (best * 100).toFixed(1) + "%",
+        } }));
+      }
+    } catch (error) {
+      container.innerHTML = '<p class="search-state is-error">' + escapeHtml(error.message) + '</p>';
     } finally {
-      btn.disabled = false;
+      button.disabled = false;
     }
   });
 
@@ -1589,7 +1571,9 @@ BM25 is a probabilistic ranking function based on term frequencies and document 
 
     try {
       const res = await fetch("/api/evaluate/run", { method: "POST" });
+      if (!res.ok) throw new Error("The retrieval evaluation could not finish.");
       const data = await res.json();
+      byId("eval-context").textContent = data.num_test_queries + " labeled questions";
       const m = data.summary_metrics;
 
       container.innerHTML = `
@@ -1626,20 +1610,41 @@ BM25 is a probabilistic ranking function based on term frequencies and document 
   // =========================================================================
   const dropZone = document.getElementById("file-drop-zone");
   const fileInput = document.getElementById("file-input");
+  const uploadStatus = byId("upload-status-box");
   let selectedFile = null;
 
-  dropZone.addEventListener("click", () => fileInput.click());
-  fileInput.addEventListener("change", (e) => {
-    if (e.target.files.length > 0) {
-      selectedFile = e.target.files[0];
-      dropZone.querySelector(".drop-prompt").innerHTML = `Selected: <strong>${escapeHtml(selectedFile.name)}</strong> (${(selectedFile.size / 1024).toFixed(1)} KB)`;
+  function selectUpload(file) {
+    uploadStatus.textContent = "";
+    if (!file) return;
+    if (!/\.(pdf|md|markdown|txt|py|html|htm)$/i.test(file.name) || file.size > 10 * 1024 * 1024) {
+      selectedFile = null;
+      dropZone.querySelector(".drop-prompt").textContent = "Choose a file or drag it here";
+      uploadStatus.textContent = "Choose a supported file of 10 MB or less.";
+      return;
     }
+    selectedFile = file;
+    dropZone.querySelector(".drop-prompt").textContent = file.name + " · " +
+      (file.size / 1024).toFixed(1) + " KiB";
+  }
+
+  dropZone.addEventListener("click", () => fileInput.click());
+  fileInput.addEventListener("change", () => selectUpload(fileInput.files[0]));
+  dropZone.addEventListener("dragover", (event) => {
+    event.preventDefault();
+    dropZone.classList.add("drag-over");
+  });
+  dropZone.addEventListener("dragleave", () => dropZone.classList.remove("drag-over"));
+  dropZone.addEventListener("drop", (event) => {
+    event.preventDefault();
+    dropZone.classList.remove("drag-over");
+    selectUpload(event.dataTransfer.files[0]);
   });
 
   document.getElementById("upload-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     if (!selectedFile) {
-      alert("Please select a file to upload.");
+      uploadStatus.textContent = "Choose a file to upload.";
+      dropZone.focus();
       return;
     }
 
@@ -1659,6 +1664,7 @@ BM25 is a probabilistic ranking function based on term frequencies and document 
         body: formData,
       });
       const data = await res.json();
+      if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "The engine could not index this file.");
       statusBox.innerHTML = `
         <div class="badge badge-cache" style="padding: 8px 12px;">
           Successfully indexed "${escapeHtml(data.filename)}": Created ${escapeHtml(data.chunks_created)} vector chunks!
@@ -1671,4 +1677,8 @@ BM25 is a probabilistic ranking function based on term frequencies and document 
       btn.disabled = false;
     }
   });
+  navigateHash();
+  refreshSystemStatus();
+  setInterval(() => { if (!document.hidden) refreshSystemStatus(); }, 20000);
+  addEventListener("online", refreshSystemStatus);
 });
