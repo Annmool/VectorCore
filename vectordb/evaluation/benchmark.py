@@ -3,7 +3,7 @@ Benchmarking engine comparing Custom NumPy Indexes (Flat, IVF, HNSW) and FAISS o
 """
 
 import time
-from typing import List, Dict, Any, Optional
+from typing import Dict, Any
 import numpy as np
 from vectordb.core.flat_index import FlatIndex
 from vectordb.core.ivf_index import IVFIndex
@@ -33,6 +33,25 @@ class VectorIndexBenchmark:
 
         self.ids = [f"vec_{i}" for i in range(num_vectors)]
 
+    def _measure_queries(self, search, **options):
+        ids = []
+        durations = []
+        for query in self.query_vectors:
+            started = time.perf_counter()
+            results = search(query, **options)
+            durations.append((time.perf_counter() - started) * 1000)
+            ids.append([result["id"] for result in results])
+
+        p50, p95, p99 = np.percentile(durations, [50, 95, 99])
+        mean = float(np.mean(durations))
+        return ids, {
+            "latency_ms": round(mean, 3),
+            "p50_ms": round(float(p50), 3),
+            "p95_ms": round(float(p95), 3),
+            "p99_ms": round(float(p99), 3),
+            "qps": round(1000 * self.num_queries / max(sum(durations), 1e-3), 1),
+        }, mean
+
     def run_benchmark(self, k: int = 10) -> Dict[str, Any]:
         """
         Execute full benchmark suite across all index types.
@@ -40,23 +59,17 @@ class VectorIndexBenchmark:
         results: Dict[str, Any] = {}
 
         # 1. Ground Truth Baseline: Custom Flat Index
+        started = time.perf_counter()
         flat_idx = FlatIndex(dim=self.dim, metric="cosine")
         flat_idx.add_batch(self.ids, self.db_vectors)
-
-        t0 = time.perf_counter()
-        exact_results = []
-        for q in self.query_vectors:
-            res = flat_idx.search(q, k=k)
-            exact_results.append([r["id"] for r in res])
-        flat_time = time.perf_counter() - t0
-        flat_latency_ms = (flat_time / self.num_queries) * 1000
-        flat_qps = self.num_queries / max(flat_time, 1e-6)
+        flat_build_ms = (time.perf_counter() - started) * 1000
+        exact_results, flat_timing, flat_latency_ms = self._measure_queries(flat_idx.search, k=k)
 
         results["custom_flat"] = {
             "name": "Custom Flat (Exact)",
             "type": "exact",
-            "latency_ms": round(flat_latency_ms, 3),
-            "qps": round(flat_qps, 1),
+            **flat_timing,
+            "build_ms": round(flat_build_ms, 3),
             "recall@1": 1.0,
             f"recall@{k}": 1.0,
             "speedup": 1.0,
@@ -64,18 +77,13 @@ class VectorIndexBenchmark:
 
         # 2. Custom IVF Index with varying nprobe
         ivf_nlist = max(int(np.sqrt(self.num_vectors)), 8)
+        started = time.perf_counter()
         ivf_idx = IVFIndex(dim=self.dim, nlist=ivf_nlist, nprobe=4, metric="cosine")
         ivf_idx.add_batch(self.ids, self.db_vectors)
+        ivf_build_ms = (time.perf_counter() - started) * 1000
 
         for nprobe in [1, 2, 4, 8]:
-            t0 = time.perf_counter()
-            ivf_res_list = []
-            for q in self.query_vectors:
-                res = ivf_idx.search(q, k=k, nprobe=nprobe)
-                ivf_res_list.append([r["id"] for r in res])
-            ivf_time = time.perf_counter() - t0
-            ivf_latency = (ivf_time / self.num_queries) * 1000
-            ivf_qps = self.num_queries / max(ivf_time, 1e-6)
+            ivf_res_list, timing, ivf_latency = self._measure_queries(ivf_idx.search, k=k, nprobe=nprobe)
 
             recalls_k = [
                 recall_at_k(ret, set(gt), k)
@@ -89,14 +97,15 @@ class VectorIndexBenchmark:
             results[f"custom_ivf_nprobe_{nprobe}"] = {
                 "name": f"Custom IVF (nprobe={nprobe})",
                 "type": "approximate",
-                "latency_ms": round(ivf_latency, 3),
-                "qps": round(ivf_qps, 1),
+                **timing,
+                "build_ms": round(ivf_build_ms, 3),
                 "recall@1": round(float(np.mean(recalls_1)), 4),
                 f"recall@{k}": round(float(np.mean(recalls_k)), 4),
                 "speedup": round(flat_latency_ms / max(ivf_latency, 1e-6), 2),
             }
 
         # 3. Custom HNSW Index with varying efSearch
+        started = time.perf_counter()
         hnsw_idx = HNSWIndex(
             dim=self.dim,
             M=16,
@@ -105,16 +114,10 @@ class VectorIndexBenchmark:
             metric="cosine",
         )
         hnsw_idx.add_batch(self.ids, self.db_vectors)
+        hnsw_build_ms = (time.perf_counter() - started) * 1000
 
         for ef in [16, 32, 64]:
-            t0 = time.perf_counter()
-            hnsw_res_list = []
-            for q in self.query_vectors:
-                res = hnsw_idx.search(q, k=k, ef_search=ef)
-                hnsw_res_list.append([r["id"] for r in res])
-            hnsw_time = time.perf_counter() - t0
-            hnsw_latency = (hnsw_time / self.num_queries) * 1000
-            hnsw_qps = self.num_queries / max(hnsw_time, 1e-6)
+            hnsw_res_list, timing, hnsw_latency = self._measure_queries(hnsw_idx.search, k=k, ef_search=ef)
 
             recalls_k = [
                 recall_at_k(ret, set(gt), k)
@@ -128,8 +131,8 @@ class VectorIndexBenchmark:
             results[f"custom_hnsw_ef_{ef}"] = {
                 "name": f"Custom HNSW (ef={ef})",
                 "type": "approximate",
-                "latency_ms": round(hnsw_latency, 3),
-                "qps": round(hnsw_qps, 1),
+                **timing,
+                "build_ms": round(hnsw_build_ms, 3),
                 "recall@1": round(float(np.mean(recalls_1)), 4),
                 f"recall@{k}": round(float(np.mean(recalls_k)), 4),
                 "speedup": round(flat_latency_ms / max(hnsw_latency, 1e-6), 2),

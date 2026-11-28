@@ -8,6 +8,7 @@ from vectordb.visualization.projector import EmbeddingProjector
 from vectordb.core.hnsw_index import HNSWIndex
 from vectordb.core.collection import Collection
 from vectordb.core.storage import StorageEngine
+from vectordb.evaluation.benchmark import VectorIndexBenchmark
 
 
 def test_embedding_projector_pca():
@@ -68,6 +69,17 @@ def test_ivf_projection_counts_only_active_vectors(tmp_path, monkeypatch):
     assert result["vector_count"] == len(result["points"]) == 3
     assert sum(cluster["size"] for cluster in result["clusters"]) == 3
     assert {point["cluster"] for point in result["points"]} <= {cluster["id"] for cluster in result["clusters"]}
+
+
+def test_benchmark_reports_measured_search_and_build_times():
+    results = VectorIndexBenchmark(dim=12, num_vectors=32, num_queries=5).run_benchmark(k=3)["results"]
+    for key, row in results.items():
+        if key.startswith("custom_"):
+            assert 0 <= row["p50_ms"] <= row["p95_ms"] <= row["p99_ms"]
+            assert row["build_ms"] >= 0
+    assert results["custom_ivf_nprobe_1"]["build_ms"] == results["custom_ivf_nprobe_8"]["build_ms"]
+    assert results["custom_hnsw_ef_16"]["build_ms"] == results["custom_hnsw_ef_64"]["build_ms"]
+    assert results["custom_flat"]["recall@3"] == 1.0
 
 
 def test_hnsw_search_with_trace():
