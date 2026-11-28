@@ -236,7 +236,7 @@ class Collection:
                 "reconstruction_mse": mse,
             }
 
-    def quantize_product(self, num_subvectors: int = 8) -> Dict[str, Any]:
+    def quantize_product(self, num_subvectors: int = 8, include_preview: bool = False) -> Dict[str, Any]:
         """Apply Product Quantization and calculate compression & reconstruction error."""
         with self._lock:
             if len(self.index.vectors) == 0:
@@ -246,7 +246,7 @@ class Collection:
             codes = self.product_quantizer.quantize(self.index.vectors)
             recon = self.product_quantizer.dequantize(codes)
             mse = float(np.mean((self.index.vectors - recon) ** 2))
-            return {
+            result = {
                 "status": "quantized",
                 "type": "product_quantization",
                 "M": self.product_quantizer.M,
@@ -255,6 +255,22 @@ class Collection:
                 "compression_ratio": (self.dim * 4) / self.product_quantizer.M,
                 "reconstruction_mse": mse,
             }
+            if include_preview:
+                dimension = self.product_quantizer.d_sub
+                codebooks = self.product_quantizer.codebooks
+                # Return a bounded preview from each trained codebook.
+                sample_codes = codes[0]
+                result["preview"] = {
+                    "subvector_dimensions": dimension,
+                    "codes": sample_codes.tolist(),
+                    "centroids_per_subvector": self.product_quantizer.K,
+                    "selected_centroids": [
+                        codebooks[m, code, :8].tolist() for m, code in enumerate(sample_codes)
+                    ],
+                    "original": self.index.vectors[0].reshape(num_subvectors, dimension)[:, :8].tolist(),
+                    "reconstructed": recon[0].reshape(num_subvectors, dimension)[:, :8].tolist(),
+                }
+            return result
 
     def active_rows(self):
         """Copy the active row set while holding the collection lock."""

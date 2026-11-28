@@ -54,22 +54,25 @@ class EmbeddingProjector:
         """
         n_vectors = len(vectors)
         if n_vectors == 0:
+            self.fitted = False
             return {
                 "points": [],
                 "clusters": [],
                 "explained_variance": [0.0, 0.0],
                 "total_points": 0,
+                "projection": "unavailable",
             }
 
         arr = np.asarray(vectors, dtype=np.float32)
         dim = arr.shape[1]
 
-        # For very small datasets, produce clean synthetic spread
+        # A single point provides no variance for PCA.
         if n_vectors < 2:
             self.mean_vector = arr[0].copy()
             self.components = np.zeros((dim, 2), dtype=np.float32)
             self.components[0, 0] = 1.0
-            self.components[1, 1] = 1.0
+            if dim > 1:
+                self.components[1, 1] = 1.0
             self.fitted = True
             return {
                 "points": [{
@@ -83,8 +86,9 @@ class EmbeddingProjector:
                     "meta": metadata[0],
                 }],
                 "clusters": [{"name": metadata[0].get("source", "Document"), "color": NEON_PALETTE[0], "count": 1}],
-                "explained_variance": [100.0, 0.0],
+                "explained_variance": [0.0, 0.0],
                 "total_points": 1,
+                "projection": "centered_single_vector",
             }
 
         # 1. Center the vector matrix
@@ -92,11 +96,13 @@ class EmbeddingProjector:
         centered = arr - self.mean_vector
 
         # 2. Compute SVD
+        method = "pca"
         try:
             _, s, vt = np.linalg.svd(centered, full_matrices=False)
             self.singular_values = s
             # Top 2 principal directions (shape: dim x 2)
-            self.components = vt[:2, :].T
+            axes = vt[:2, :].T
+            self.components = np.pad(axes, ((0, 0), (0, 2 - axes.shape[1])))
 
             # Variance explained
             total_variance = float(np.sum(s ** 2))
@@ -104,15 +110,16 @@ class EmbeddingProjector:
                 ev1 = float((s[0] ** 2) / total_variance) * 100.0
                 ev2 = float((s[1] ** 2) / total_variance) * 100.0 if len(s) > 1 else 0.0
             else:
-                ev1, ev2 = 50.0, 50.0
+                ev1, ev2 = 0.0, 0.0
             self.explained_variance = [round(ev1, 1), round(ev2, 1)]
-        except Exception:
+        except np.linalg.LinAlgError:
             # Fallback to random orthogonal projection if SVD encounters non-convergence
             rnd = np.random.default_rng(42)
             rand_proj = rnd.standard_normal((dim, 2)).astype(np.float32)
             q, _ = np.linalg.qr(rand_proj)
-            self.components = q
-            self.explained_variance = [50.0, 50.0]
+            self.components = np.pad(q, ((0, 0), (0, 2 - q.shape[1])))
+            self.explained_variance = [0.0, 0.0]
+            method = "random_orthogonal"
 
         # 3. Project centered points to 2D
         coords_2d = np.dot(centered, self.components)  # (N, 2)
@@ -186,6 +193,7 @@ class EmbeddingProjector:
             "clusters": cluster_summary,
             "explained_variance": self.explained_variance,
             "total_points": n_vectors,
+            "projection": method,
             "scale": self.scale,
         }
 

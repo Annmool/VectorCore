@@ -3,9 +3,11 @@ Unit tests for 2D Embedding Space Projection and HNSW Query Traversal Tracing.
 """
 
 import numpy as np
+from app.api import get_ivf_clusters, state
 from vectordb.visualization.projector import EmbeddingProjector
 from vectordb.core.hnsw_index import HNSWIndex
 from vectordb.core.collection import Collection
+from vectordb.core.storage import StorageEngine
 
 
 def test_embedding_projector_pca():
@@ -34,12 +36,38 @@ def test_embedding_projector_pca():
     assert "explained_variance" in res
     assert len(res["explained_variance"]) == 2
     assert res["total_points"] == 30
+    assert res["projection"] == "pca"
 
     # Test query projection
     query_vec = rng.normal(loc=2.0, scale=0.3, size=(dim,)).astype(np.float32)
     qx, qy = projector.project_query(query_vec)
     assert isinstance(qx, float)
     assert isinstance(qy, float)
+
+
+def test_projection_labels_svd_fallback(monkeypatch):
+    def no_convergence(*args, **kwargs):
+        raise np.linalg.LinAlgError("did not converge")
+
+    monkeypatch.setattr(np.linalg, "svd", no_convergence)
+    projector = EmbeddingProjector()
+    result = projector.fit_transform(np.identity(4), list("abcd"), [{} for _ in range(4)])
+    assert result["projection"] == "random_orthogonal"
+    assert result["explained_variance"] == [0.0, 0.0]
+
+
+def test_ivf_projection_counts_only_active_vectors(tmp_path, monkeypatch):
+    collection = Collection("projection", dim=4, index_type="ivf", ivf_nlist=2,
+                            storage_engine=StorageEngine(tmp_path))
+    collection.insert_batch(list("abcd"), np.identity(4, dtype=np.float32))
+    collection.delete("b")
+    monkeypatch.setattr(state, "collection", collection)
+    result = get_ivf_clusters()
+
+    assert result["status"] == "ready"
+    assert result["vector_count"] == len(result["points"]) == 3
+    assert sum(cluster["size"] for cluster in result["clusters"]) == 3
+    assert {point["cluster"] for point in result["points"]} <= {cluster["id"] for cluster in result["clusters"]}
 
 
 def test_hnsw_search_with_trace():

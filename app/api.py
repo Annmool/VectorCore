@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field, model_validator
 import numpy as np
 
 from vectordb.core.collection import Collection, InvalidMetadataFilter, compile_metadata_filter
+from vectordb.core.ivf_index import IVFIndex
 from vectordb.core.storage import StorageEngine
 from vectordb.embeddings.embedder import Embedder
 from vectordb.ingestion.loader import DocumentLoader, Document
@@ -200,6 +201,7 @@ class ChunkCompareRequest(BaseModel):
 class QuantizationRequest(BaseModel):
     type: Literal["int8_scalar", "product_quantization"] = "int8_scalar"
     num_subvectors: int = Field(default=8, ge=1, le=384)
+    include_preview: bool = False
 
 
 class SwitchIndexRequest(BaseModel):
@@ -646,8 +648,9 @@ def run_quantization(req: QuantizationRequest):
             status_code=422,
             detail="num_subvectors must divide the embedding dimension evenly.",
         )
-    else:
-        return state.collection.quantize_product(num_subvectors=req.num_subvectors)
+    return state.collection.quantize_product(
+        num_subvectors=req.num_subvectors, include_preview=req.include_preview
+    )
 
 
 @app.post("/api/benchmark/run")
@@ -694,6 +697,48 @@ def get_hnsw_topology():
     if isinstance(state.collection.index, Collection) or hasattr(state.collection.index, "get_graph_topology"):
         return state.collection.index.get_graph_topology(max_nodes=40)
     return {"status": "not_hnsw", "active_index": state.collection.index_type}
+
+
+@app.get("/api/ivf/clusters")
+def get_ivf_clusters():
+    """Project live IVF clusters and centroids together using two-dimensional PCA."""
+    with state.writer_lock:
+        index = state.collection.index
+        if not isinstance(index, IVFIndex):
+            return {"status": "not_ivf", "active_index": state.collection.index_type}
+        if not index.is_trained or index.centroids is None:
+            return {"status": "untrained"}
+
+        active = np.flatnonzero(~np.asarray(index.is_deleted, dtype=bool))
+        if not len(active):
+            return {"status": "untrained"}
+        assignments = np.asarray(index.cluster_assignments)[active]
+        sizes = np.bincount(assignments, minlength=index.nlist)
+        offsets = np.linspace(0, len(active) - 1, min(600, len(active)), dtype=int)
+        vectors = index.vectors[active[offsets]].copy()
+        centroids = index.centroids.copy()
+        probes = index.nprobe
+
+    center = vectors.mean(axis=0)
+    _, _, components = np.linalg.svd(vectors - center, full_matrices=False)
+
+    def project(points):
+        coords = (points - center) @ components[:2].T
+        return np.pad(coords, ((0, 0), (0, 2 - coords.shape[1]))).tolist()
+
+    return {
+        "status": "ready",
+        "vector_count": len(active),
+        "nprobe": probes,
+        "points": [
+            {"x": x, "y": y, "cluster": int(cluster)}
+            for (x, y), cluster in zip(project(vectors), assignments[offsets])
+        ],
+        "clusters": [
+            {"id": i, "x": x, "y": y, "size": int(sizes[i])}
+            for i, (x, y) in enumerate(project(centroids))
+        ],
+    }
 
 
 @app.get("/api/cache/stats")
