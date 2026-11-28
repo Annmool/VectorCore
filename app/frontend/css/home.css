@@ -1,96 +1,34 @@
-.vectorcore-home, .vectorcore-home body {
-  min-height: 100%;
-  height: auto;
-  overflow: auto;
-}
-
+.vectorcore-home, .vectorcore-home body { height: auto; min-height: 100%; overflow: auto; }
 .vectorcore-home [hidden] { display: none !important; }
-.vectorcore-home body {
-  background:
-    radial-gradient(ellipse at 92% 9%, rgba(46, 229, 157, .09), transparent 36rem),
-    radial-gradient(ellipse at 10% 34%, rgba(56, 189, 248, .06), transparent 32rem),
-    var(--bg-app);
-  min-height: 100vh;
-}
-
-.home-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 1rem;
-  border-bottom: 1px solid var(--border-default);
-  padding: 1rem clamp(1.1rem, 5vw, 4rem);
-}
-
-.home-header nav { display: flex; flex-wrap: wrap; gap: clamp(.65rem, 3vw, 2rem); }
+.vectorcore-home body { min-height: 100vh; }
+.home-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 61px; border-bottom: 1px solid var(--border-default); padding: 10px clamp(14px, 4vw, 54px); background: var(--bg-header); }
+.home-header nav { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px 22px; }
 .home-header a { color: var(--text-secondary); text-decoration: none; }
 .home-header a:hover { color: var(--text-primary); }
-.home-header .home-brand {
-  display: inline-flex;
-  gap: .65rem;
-  align-items: center;
-  color: var(--text-primary);
-  font: 650 1.6rem/1 var(--font-display);
-}
-
-.home-main {
-  width: min(100% - 2.4rem, 1140px);
-  margin-inline: auto;
-  padding-block: clamp(2.5rem, 7vw, 6rem) 4rem;
-}
-
-.home-main h1 {
-  font: 650 clamp(2.65rem, 6.5vw, 5.6rem)/1.02 var(--font-display);
-  letter-spacing: -.035em;
-}
-
-.home-intro {
-  margin-block: 1.25rem clamp(2rem, 5vw, 3.4rem);
-  max-width: 56ch;
-  color: var(--text-secondary);
-  font-size: clamp(1rem, 2vw, 1.25rem);
-}
-
-.home-products { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
-.home-product {
-  --card-accent: var(--accent-cyan);
-  border: 1px solid var(--border-default);
-  border-top: 2px solid var(--card-accent);
-  border-radius: 14px;
-  background: linear-gradient(155deg, var(--bg-card-elevated), var(--bg-card) 72%);
-  padding: clamp(1.25rem, 3vw, 2rem);
-  display: flex;
-  flex-direction: column;
-}
-
-.home-company { --card-accent: var(--mint); }
-.home-product h2 { font: 620 clamp(1.7rem, 3.2vw, 2.35rem)/1.15 var(--font-display); }
-.home-product p { margin-top: .65rem; color: var(--text-secondary); }
-.home-product ul {
-  margin-block: 1.3rem 1.65rem;
-  padding-inline-start: 1.15rem;
-  display: grid;
-  gap: .55rem;
-}
-.home-product li::marker { color: var(--card-accent); }
-.home-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem; margin-top: auto; }
-.home-button {
-  display: inline-flex;
-  align-items: center;
-  gap: .7rem;
-  padding: .7rem .95rem;
-  border: 1px solid var(--card-accent);
-  border-radius: 8px;
-  color: var(--card-accent);
-  font-weight: 700;
-  text-decoration: none;
-}
-.home-company .home-button:first-of-type:not([hidden]) { background: var(--mint); color: #071d16; }
-.home-button:hover { filter: brightness(1.19); }
-.vectorcore-home :focus-visible { outline: 2px solid var(--mint); outline-offset: 4px; }
-
-@media (max-width: 680px) {
+.home-header .home-brand { display: inline-flex; gap: 9px; align-items: center; color: var(--text-primary); font-weight: 650; font-size: 16px; letter-spacing: -.035em; }
+.home-brand img { border: 1px solid var(--border-default); border-radius: 7px; }
+.home-main { width: min(calc(100% - 36px), 1010px); margin-inline: auto; padding-block: clamp(30px, 7vw, 90px) 48px; }
+.home-introduction { padding-bottom: 30px; max-width: 780px; }
+.home-main h1 { font: 640 clamp(32px, 4.8vw, 54px)/1.08 var(--font-display); letter-spacing: -.053em; }
+.home-intro { margin-top: 13px; max-width: 57ch; color: var(--text-secondary); font-size: clamp(14px, 1.5vw, 16px); line-height: 1.65; }
+.home-products { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); background: var(--bg-card); border: 1px solid var(--border-default); border-radius: 9px; }
+.home-product { display: flex; gap: 14px; min-width: 0; padding: clamp(15px, 2.7vw, 26px); }
+.home-product + .home-product { border-left: 1px solid var(--border-default); }
+.home-product-icon { width: 37px; height: 37px; display: grid; place-items: center; flex: 0 0 auto; background: var(--bg-card-elevated); border: 1px solid var(--border-default); border-radius: 6px; color: var(--mint-text); }
+.home-icon { width: 16px; height: 16px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+.home-product-content { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+.home-product h2 { margin: 5px 0 7px; font: 620 18px/1.3 var(--font-sans); letter-spacing: -.027em; }
+.home-product p { color: var(--text-secondary); line-height: 1.6; }
+.home-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: auto; padding-top: 18px; }
+.home-button { display: inline-flex; align-items: center; gap: 7px; padding: 7px 10px; min-height: 35px; border: 1px solid var(--border-strong); border-radius: 6px; color: var(--text-primary); font-weight: 570; text-decoration: none; transition: background-color 150ms ease, border-color 150ms ease; }
+.home-button:hover { background: var(--bg-hover); border-color: var(--text-secondary); }
+.home-primary { background: var(--mint); border-color: transparent; color: #062619; }
+.home-primary:hover { background: #6ee7b7; border-color: transparent; }
+.vectorcore-home :focus-visible { outline: 2px solid var(--mint-text); outline-offset: 3px; }
+@media (max-width: 660px) {
   .home-products { grid-template-columns: 1fr; }
-  .home-header { align-items: flex-start; }
-  .home-header nav { justify-content: flex-end; }
+  .home-product + .home-product { border-left: 0; border-top: 1px solid var(--border-default); }
+  .home-header nav { gap: 4px 13px; font-size: .86rem; }
+  .home-introduction { padding-bottom: 22px; }
 }
+@media (prefers-reduced-motion: reduce) { .home-button { transition: none; } }

@@ -3,17 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Explore how search works in VectorCore or create a private knowledge workspace for your team.">
+  <meta name="description" content="Explore search with VectorCore or create a private knowledge workspace for your team.">
   <title>VectorCore</title>
-  <link rel="icon" href="/favicon.svg">
-  <link rel="stylesheet" href="/css/styles.css?v=4.0">
-  <link rel="stylesheet" href="/css/home.css">
+  <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/styles.css?v=5">
+  <link rel="stylesheet" href="/css/home.css?v=2">
   <script src="/js/home.js" defer></script>
 </head>
 <body>
   <header class="home-header">
     <a class="home-brand" href="/" aria-label="VectorCore home">
-      <img src="/favicon.svg" width="32" height="32" alt="">
+      <img src="/favicon.svg?v=2" width="30" height="30" alt="">
       <span>VectorCore</span>
     </a>
     <nav aria-label="Main navigation">
@@ -23,35 +23,33 @@
   </header>
 
   <main class="home-main">
-    <h1>Vector search for research<br>and company knowledge</h1>
-    <p class="home-intro">Explore how retrieval works using the research corpus, or give your team a private place to ask questions about its own documents.</p>
+    <div class="home-introduction">
+      <h1>Vector search you can inspect</h1>
+      <p class="home-intro">Explore how retrieval works on the research corpus, or give your team a private workspace for answers grounded in your own documents.</p>
+    </div>
 
     <div class="home-products">
-      <section class="home-product home-research" aria-labelledby="research-title">
-        <h2 id="research-title">Research Console</h2>
-        <p>Experiment with the retrieval engine using the built-in research corpus.</p>
-        <ul>
-          <li>Compare dense search, BM25, hybrid search, and reranking.</li>
-          <li>Follow an HNSW query through the graph.</li>
-          <li>Test chunking, quantization, and retrieval benchmarks.</li>
-        </ul>
-        <div class="home-actions">
-          <a id="open-research" class="home-button" href="/research/" hidden>Open Research Console <span aria-hidden="true">↗</span></a>
-          <p id="research-availability" role="status">Checking availability…</p>
+      <section class="home-product" aria-labelledby="research-title">
+        <span class="home-product-icon"><svg class="home-icon" aria-hidden="true"><use href="/icons.svg#graph"></use></svg></span>
+        <div class="home-product-content">
+          <h2 id="research-title">Research Console</h2>
+          <p>Compare dense, keyword, hybrid, and reranked results. Follow an HNSW search through the graph and measure the speed and recall of each index.</p>
+          <div class="home-actions">
+            <a id="open-research" class="home-button" href="/research/" hidden>Open Research Console <svg class="home-icon" aria-hidden="true"><use href="/icons.svg#arrow"></use></svg></a>
+            <p id="research-availability" role="status">Checking research availability…</p>
+          </div>
         </div>
       </section>
 
-      <section class="home-product home-company" aria-labelledby="company-title">
-        <h2 id="company-title">Company Knowledge</h2>
-        <p>Help employees find answers in the documents they have access to.</p>
-        <ul>
-          <li>Publish documents and manage their current versions.</li>
-          <li>Get answers with excerpts and source downloads.</li>
-          <li>Invite teammates and control document visibility by group.</li>
-        </ul>
-        <div class="home-actions">
-          <a id="create-workspace-link" class="home-button" href="/workspace/?action=create" hidden>Create a workspace <span aria-hidden="true">↗</span></a>
-          <a id="open-workspace-link" class="home-button" href="/workspace/">Open Company Knowledge <span aria-hidden="true">↗</span></a>
+      <section class="home-product" aria-labelledby="company-title">
+        <span class="home-product-icon"><svg class="home-icon" aria-hidden="true"><use href="/icons.svg#shield"></use></svg></span>
+        <div class="home-product-content">
+          <h2 id="company-title">Company Knowledge</h2>
+          <p>Publish internal documents, invite your team, and ask questions with citations to sources each teammate can access.</p>
+          <div class="home-actions">
+            <a id="create-workspace-link" class="home-button home-primary" href="/workspace/?action=create" hidden>Create a workspace <svg class="home-icon" aria-hidden="true"><use href="/icons.svg#arrow"></use></svg></a>
+            <a id="open-workspace-link" class="home-button" href="/workspace/">Open Company Knowledge <svg class="home-icon" aria-hidden="true"><use href="/icons.svg#arrow"></use></svg></a>
+          </div>
         </div>
       </section>
     </div>
