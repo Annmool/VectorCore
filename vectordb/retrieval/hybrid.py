@@ -3,6 +3,7 @@ Hybrid Retrieval Engine combining Dense Vector Search and Sparse BM25 Keyword Se
 Implements Reciprocal Rank Fusion (RRF) and Convex Weighted Score Combination.
 """
 
+from time import perf_counter
 from typing import List, Dict, Any, Optional, Literal
 import numpy as np
 from vectordb.core.collection import Collection, compile_metadata_filter
@@ -40,6 +41,7 @@ class HybridRetriever:
         alpha: Optional[float] = None,
         rrf_k: Optional[int] = None,
         filter: Optional[Dict[str, Any]] = None,
+        pipeline: Optional[Dict[str, Any]] = None,
     ) -> List[Dict[str, Any]]:
         """
         Execute Hybrid Search:
@@ -53,11 +55,15 @@ class HybridRetriever:
         use_rrf_k = rrf_k if rrf_k is not None else self.rrf_k
 
         # 1. Dense Search
+        started = perf_counter()
         query_vec = self.embedder.embed_query(query)
+        embedded = perf_counter()
         dense_results = self.collection.query(query_vec, k=pool_size, filter=filter)
+        dense_done = perf_counter()
 
         # 2. BM25 Search
         bm25_results = self.bm25.search(query, k=pool_size, filter_fn=compile_metadata_filter(filter))
+        sparse_done = perf_counter()
 
         # Build candidate pools
         dense_rank_map = {res["id"]: (rank + 1, res) for rank, res in enumerate(dense_results)}
@@ -106,4 +112,16 @@ class HybridRetriever:
         # Sort combined results descending by score
         sorted_results = sorted(merged_scores.values(), key=lambda x: x["score"], reverse=True)[:k]
 
+        if pipeline is not None:
+            pipeline.update(
+                embedding={"ms": round((embedded - started) * 1000, 3)},
+                dense={"ms": round((dense_done - embedded) * 1000, 3), "count": len(dense_results)},
+                bm25={"ms": round((sparse_done - dense_done) * 1000, 3), "count": len(bm25_results)},
+                fusion={
+                    "ms": round((perf_counter() - sparse_done) * 1000, 3),
+                    "inputs": len(all_candidate_ids),
+                    "count": len(sorted_results),
+                    "method": fusion_method,
+                },
+            )
         return sorted_results

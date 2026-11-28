@@ -47,6 +47,13 @@ def test_hybrid_rrf_retrieval():
     assert len(results) >= 1
     assert results[0]["id"] == "doc_hnsw"
 
+    trace = {}
+    assert retriever.search("proximity graphs HNSW", k=2, pipeline=trace) == results
+    assert set(trace) == {"embedding", "dense", "bm25", "fusion"}
+    assert all(stage["ms"] >= 0 for stage in trace.values())
+    assert trace["fusion"]["inputs"] == 3
+    assert trace["fusion"]["count"] == len(results)
+
 
 def test_reranker():
     reranker = CrossEncoderReranker()
@@ -60,3 +67,13 @@ def test_reranker():
     assert len(reranked) == 2
     assert reranked[0]["id"] == "c2"
     assert reranked[0]["rerank_score"] > reranked[1]["rerank_score"]
+
+
+def test_rerank_trace_labels_fallback_and_empty_cases():
+    reranker = CrossEncoderReranker()
+    reranker._model = "fallback"
+    trace = {}
+    assert reranker.rerank("graph", [], trace=trace) == []
+    assert trace["method"] == "skipped"
+    assert reranker.rerank("graph", [{"id": "a", "text": "graph"}], trace=trace)
+    assert trace["method"] == "lexical"

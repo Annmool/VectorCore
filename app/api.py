@@ -154,6 +154,7 @@ class HybridSearchRequest(BaseModel):
     alpha: float = Field(default=0.65, ge=0.0, le=1.0)
     rrf_k: int = Field(default=60, ge=1, le=1000)
     filter: Optional[Dict[str, Any]] = None
+    trace: bool = False
 
 
 class RerankRequest(BaseModel):
@@ -163,6 +164,8 @@ class RerankRequest(BaseModel):
     fusion_method: Literal["rrf", "convex"] = "rrf"
     alpha: float = Field(default=0.65, ge=0.0, le=1.0)
     filter: Optional[Dict[str, Any]] = None
+    rrf_k: Optional[int] = Field(default=None, ge=1, le=1000)
+    trace: bool = False
 
 
 class RAGRequest(BaseModel):
@@ -483,6 +486,7 @@ def search_bm25(req: QueryRequest):
 def search_hybrid(req: HybridSearchRequest):
     """Hybrid search combining Dense (HNSW/IVF) and Sparse (BM25) with RRF / Convex fusion."""
     t0 = time.perf_counter()
+    pipeline = {} if req.trace else None
     results = state.hybrid_retriever.search(
         query=req.query,
         k=req.k,
@@ -490,6 +494,7 @@ def search_hybrid(req: HybridSearchRequest):
         alpha=req.alpha,
         rrf_k=req.rrf_k,
         filter=req.filter,
+        **({"pipeline": pipeline} if req.trace else {}),
     )
     total_latency = (time.perf_counter() - t0) * 1000
 
@@ -498,6 +503,7 @@ def search_hybrid(req: HybridSearchRequest):
         "results": results,
         "fusion_method": req.fusion_method,
         "timing": {"total_ms": round(total_latency, 2)},
+        **({"pipeline": pipeline} if req.trace else {}),
     }
 
 
@@ -505,6 +511,7 @@ def search_hybrid(req: HybridSearchRequest):
 def search_rerank(req: RerankRequest):
     """Hybrid search followed by Cross-Encoder neural reranking."""
     t0 = time.perf_counter()
+    pipeline = {} if req.trace else None
     # 1. First stage: hybrid search
     t_hybrid_0 = time.perf_counter()
     candidates = state.hybrid_retriever.search(
@@ -513,15 +520,28 @@ def search_rerank(req: RerankRequest):
         fusion_method=req.fusion_method,
         alpha=req.alpha,
         filter=req.filter,
+        **({"rrf_k": req.rrf_k} if req.rrf_k is not None else {}),
+        **({"pipeline": pipeline} if req.trace else {}),
     )
     hybrid_time = (time.perf_counter() - t_hybrid_0) * 1000
 
     # 2. Second stage: cross-encoder rerank
     t_rerank_0 = time.perf_counter()
-    reranked = state.reranker.rerank(req.query, candidates, top_k=req.k)
+    rerank_stage = {} if req.trace else None
+    reranked = state.reranker.rerank(
+        req.query, candidates, top_k=req.k,
+        **({"trace": rerank_stage} if req.trace else {}),
+    )
     rerank_time = (time.perf_counter() - t_rerank_0) * 1000
     total_latency = (time.perf_counter() - t0) * 1000
 
+    if pipeline is not None:
+        pipeline["rerank"] = {
+            **rerank_stage,
+            "ms": round(rerank_time, 3),
+            "inputs": len(candidates),
+            "count": len(reranked),
+        }
     return {
         "query": req.query,
         "results": reranked,
@@ -530,6 +550,7 @@ def search_rerank(req: RerankRequest):
             "cross_encoder_ms": round(rerank_time, 2),
             "total_ms": round(total_latency, 2),
         },
+        **({"pipeline": pipeline} if req.trace else {}),
     }
 
 

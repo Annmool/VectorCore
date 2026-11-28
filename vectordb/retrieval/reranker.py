@@ -76,6 +76,7 @@ class CrossEncoderReranker:
         candidates: List[Dict[str, Any]],
         top_k: int = 5,
         min_score: Optional[float] = None,
+        trace: Optional[Dict[str, Any]] = None,
     ) -> List[Dict[str, Any]]:
         """
         Rerank candidate list from hybrid search down to top_k results.
@@ -83,6 +84,8 @@ class CrossEncoderReranker:
         If min_score is provided, filters out candidates below this relevance threshold.
         """
         if not candidates:
+            if trace is not None:
+                trace["method"] = "skipped"
             return []
 
         model = self._get_model()
@@ -110,6 +113,9 @@ class CrossEncoderReranker:
         if model == "fallback":
             raw_scores = self._fallback_rerank(query, doc_texts)
             norm_scores = self._sigmoid(raw_scores * 2.0 - 1.0)
+
+        if trace is not None:
+            trace["method"] = "lexical" if model == "fallback" else "cross_encoder"
 
         # Attach rerank score and original rank
         reranked = []
